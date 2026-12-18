@@ -309,6 +309,8 @@ class CertificationTranslation(CertificationTranslationBase, table=True):
 class ProjectBaseFlat(SQLModel):
     year: int = Field(index=True)
     is_main: bool = Field(default=False, index=True)
+    # Where the project sits in lists: lower comes first, ties fall back to id.
+    position: int = Field(default=0)
     image_url: str | None = None
     git_url: str | None = None
     deploy_url: str | None = None
@@ -330,6 +332,7 @@ class ProjectCreate(ProjectBase):
 class ProjectUpdate(SQLModel):
     year: int | None = None
     is_main: bool | None = None
+    position: int | None = None
     project_type_id: int | None = None
     difficulty_level_id: int | None = None
     image_url: str | None = None

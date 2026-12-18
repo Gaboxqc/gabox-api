@@ -62,6 +62,16 @@ def test_lists_every_project(client, catalogue):
     assert len(client.get("/portfolio/projects?limit=100").json()) == 3
 
 
+def test_lists_by_position_then_id(client, auth, catalogue):
+    first, second, third = catalogue["ids"]
+    client.patch(f"/portfolio/projects/{third}", json={"position": -1}, headers=auth)
+    client.patch(f"/portfolio/projects/{first}", json={"position": 5}, headers=auth)
+
+    listed = [p["id"] for p in client.get("/portfolio/projects?limit=100").json()]
+
+    assert listed == [third, second, first]
+
+
 def test_filters_by_is_main(client, catalogue):
     assert len(client.get("/portfolio/projects?is_main=true&limit=100").json()) == 1
 
