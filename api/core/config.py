@@ -119,6 +119,15 @@ class Settings(BaseSettings):
     statpitch_login_max_attempts: int = 5
     statpitch_login_attempt_window_seconds: int = 60 * 15
 
+    # ── Vendor ────────────────────────────────────────────────────────────────
+    # Where sellers open Vendor, behind the personal site's rewrite. The session
+    # cookie's path comes from it, and so does the origin a change may come from.
+    # Empty in tests and on the PC: the cookie then lives at /.
+    vendor_public_url: str = ""
+    # The search engine on Render sends this in X-Search-Secret. Empty refuses
+    # every engine call, so a deployment without it cannot be fed fake prices.
+    vendor_search_secret: str = ""
+
     # ── Cloudflare R2, for club crests ────────────────────────────────────────
     # Only the backfill script and its tooling read these; nothing in the
     # request path talks to R2. Crests are served to the browser straight from

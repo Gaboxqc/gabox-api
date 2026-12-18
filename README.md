@@ -45,9 +45,16 @@ api/
     settlement.py  Settling, banking the ledger, pruning the cache
     stats.py       Rolling 7/30-day ROI, read from the ledger
     sync.py        The daily pass that ties them together
+  vendor/        Vendor: Amazon deals worth reselling in Nicaragua (mounted at /vendor)
+    app.py         The sub-application, its origin check and health
+    routes/        Login, Comprar, Precios, Mis compras, Administrar, engine calls
+    search.py      Saves what the search engine read, and matches by product key
+    matching.py    Title -> product key (pure)
+    rule.py        The buying rule (pure, Decimal only)
 tests/           pytest suite, runs against in-memory SQLite
 alembic/         Migrations
 docs/            STATPITCH.md — the StatPitch reference
+scripts/         create_admin, backfill_crests, vendor_copy
 main.py          create_app() factory
 ```
 
@@ -516,6 +523,28 @@ Needs the optional extra (`pip install -e ".[crests]"`) and R2 credentials.
   and is left alone rather than given the wrong badge. The report names exactly
   what needs a manual alias.
 
+### Vendor
+
+Vendor is mounted as its own sub-application at `/vendor`, with its own docs at [`/vendor/docs`](https://api.gabrielmayorga.dev/vendor/docs). The code and its decisions came from [Gaboxqc/Vendor](https://github.com/Gaboxqc/Vendor) (decision 032 there). It keeps the error shape its screens expect, `{"code": ..., "message": ...}`, and every path keeps the `/api` they already call. The personal site forwards `gabrielmayorga.dev/vendor/api/...` here unchanged, so the login cookie (`vendor_session`, path `/vendor`) stays first-party.
+
+| Who | Paths |
+|---|---|
+| Anyone | `POST /vendor/api/login`, `GET /vendor/api/health` |
+| A logged-in seller | `/vendor/api/me`, `finds`, `sources`, `settings`, `price-checks`, `prices`, `products`, `purchases`, `sales` |
+| The admin | `/vendor/api/accounts`, `PATCH /vendor/api/settings` |
+| The search engine on Render, with `X-Search-Secret` | `POST /vendor/api/engine/start`, `POST /vendor/api/engine/runs/{id}` |
+
+The search engine reads DealNews, Siman and Walmart on Render, where a search may take minutes. It asks `engine/start` which sites are due, then sends each site's result to `engine/runs/{id}`. This API saves it and matches deals with shop products by key. A site that failed keeps its saved prices, and a search only starts 2 hours or more after the last one.
+
+Vendor's tables are named `vendor_...` and use plain SQLAlchemy with their own naming convention. Alembic sees them through `alembic/env.py`. Its tests are in `tests/vendor/`. One test needs PostgreSQL's row locks and runs only when `VENDOR_TEST_POSTGRES_URL` points at an empty database.
+
+To move Vendor's live data here once:
+
+```bash
+python -m scripts.vendor_copy --from "postgresql://...old database..."          # check
+python -m scripts.vendor_copy --from "postgresql://...old database..." --copy   # copy
+```
+
 ---
 
 ## How StatPitch works
@@ -681,6 +710,8 @@ alembic upgrade head
 The engine drops its connection pool when `VERCEL` is set, since each invocation is a fresh process that could never reuse a pooled connection. Point `DATABASE_URL` at your provider's **pooled** endpoint.
 
 CORS defaults to `localhost:5173`, `localhost:8000` and the portfolio domains; override with `CORS_ORIGINS`.
+
+Vendor needs two more: `VENDOR_PUBLIC_URL=https://www.gabrielmayorga.dev/vendor` and `VENDOR_SEARCH_SECRET`, the same long random value the search engine on Render sends.
 
 ---
 
