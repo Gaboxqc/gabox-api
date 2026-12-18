@@ -91,7 +91,7 @@ async def list_projects(
 
     set_total_count(response, count_matching(db, query))
 
-    query = query.options(*eager_options(RELATIONS)).order_by(Project.id)
+    query = query.options(*eager_options(RELATIONS)).order_by(Project.position, Project.id)
     return db.exec(query.offset(page.offset).limit(page.limit)).all()
 
 
