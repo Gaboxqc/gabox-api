@@ -15,7 +15,8 @@ key is nobody, so `/accounts/me` refuses it.
 `current_tier` is the exception, and the distinction is deliberate. Identity and
 entitlement are different questions — the master key has no account but does
 have full entitlement, because it is the owner's key and the admin dashboard
-carries it.
+carries it. A signed-in admin session gets the same entitlement for the same
+reason.
 """
 
 import secrets
@@ -24,6 +25,7 @@ from typing import Annotated
 from fastapi import Cookie, Depends, Header, HTTPException, Request, Security, status
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 
+from api.core.auth.sessions import load_valid_session as load_valid_admin_session
 from api.core.config import settings
 from api.core.database import SessionDep
 from api.statpitch.accounts.keys import load_live_key, touch
@@ -197,20 +199,25 @@ async def account_from_key(
 
 
 async def current_tier(
+    db: SessionDep,
     account: Annotated[StatPitchAccount | None, Depends(optional_account)],
     key_account: Annotated[StatPitchAccount | None, Depends(account_from_key)] = None,
     api_key: Annotated[str | None, Security(_api_key_header)] = None,
+    admin_session_token: Annotated[str | None, Cookie(alias=settings.session_cookie_name)] = None,
 ) -> Tier:
     """What the caller may see, whichever credential they brought.
 
-    Three ways in, in descending authority:
+    Four ways in, in descending authority:
 
     1. The **master key**, which has no *account* — `/accounts/me` still refuses
        it, because a machine key is nobody. It does have full *entitlement*: it
        is the owner's key, the admin dashboard carries it, and denying Gabriel
        his own ledger because he is not a paying subscriber would be absurd.
-    2. A **customer API key**, which resolves to its owner's tier.
-    3. A **session cookie**, or nothing at all, which is the free tier.
+    2. A live **admin session**, for the same reason: it is Gabriel signed in to
+       his own site. Read routes are safe methods, so no CSRF token is needed;
+       a revoked, expired or idle session, or a disabled user, reads as nothing.
+    3. A **customer API key**, which resolves to its owner's tier.
+    4. A **customer session cookie**, or nothing at all, which is the free tier.
 
     Identity and entitlement are separate questions, and this is the one place
     they are answered differently.
@@ -219,6 +226,10 @@ async def current_tier(
         api_key.encode("utf-8"), settings.api_master_key.encode("utf-8")
     ):
         return "elite"
+    if admin_session_token:
+        admin_session = load_valid_admin_session(db, admin_session_token)
+        if admin_session is not None and admin_session.user.is_active:
+            return "elite"
     if key_account is not None:
         return key_account.effective_tier
     return tier_of(account)

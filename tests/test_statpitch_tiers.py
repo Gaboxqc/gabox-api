@@ -387,3 +387,39 @@ def test_the_sync_scope_may_exceed_the_free_scope():
 
     assert synced <= set(PRICED_LEAGUES)
     assert synced > set(FREE_TIER_LEAGUES)
+
+
+def test_an_admin_session_reads_as_elite(client, login, make_fixture, seed_fixtures):
+    """Gabriel signed in to the dashboard is the same owner the master key
+    stands for: he should not be shown teasers on his own site."""
+    seed_fixtures(make_fixture())
+    login()
+
+    (body,) = client.get("/statpitch/fixtures/today").json()
+    assert body["locked"] is False
+    assert "odds_home" in body
+
+
+def test_a_disabled_admin_reads_as_free(client, engine, admin, login, make_fixture, seed_fixtures):
+    from sqlmodel import Session
+
+    from api.core.auth.models import AdminUser
+
+    seed_fixtures(make_fixture())
+    login()
+    with Session(engine) as db:
+        user = db.get(AdminUser, admin["id"])
+        user.is_active = False
+        db.add(user)
+        db.commit()
+
+    (body,) = client.get("/statpitch/fixtures/today").json()
+    assert body["locked"] is True
+
+
+def test_a_forged_admin_cookie_reads_as_free(client, make_fixture, seed_fixtures):
+    seed_fixtures(make_fixture())
+    client.cookies.set("gabox_session", "not-a-real-session")
+
+    (body,) = client.get("/statpitch/fixtures/today").json()
+    assert body["locked"] is True
