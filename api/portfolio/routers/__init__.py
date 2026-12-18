@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from .certification import router as certification_router
 from .course import router as course_router
+from .dashboard import router as dashboard_router
 from .lookups import lookup_routers
 from .projects import router as project_router
 from .translations import translation_routers
@@ -20,3 +21,6 @@ portfolio_router.include_router(certification_router, tags=["Portfolio: Certific
 # Per-language content hanging off each of the three above (see .translations).
 for _router in translation_routers:
     portfolio_router.include_router(_router)
+
+# Admin-only records behind the dashboard's Overview page.
+portfolio_router.include_router(dashboard_router, tags=["Portfolio: Dashboard"])

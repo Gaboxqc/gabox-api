@@ -1,4 +1,8 @@
+from datetime import datetime
+
 from sqlmodel import Field, Relationship, SQLModel
+
+from api.core.auth.models import utcnow
 
 # ==============================================================================
 # ARCHITECTURE NOTE:
@@ -457,3 +461,61 @@ class CertificationReadComplete(CertificationBaseFlat):
     category: CategoryRead | None = None
     tags: list[TagRead] = []
     translations: list[CertificationTranslationRead] = []
+
+
+# ==============================================================================
+# LAYER 5: DASHBOARD-ONLY RECORDS
+# Nothing public reads these. They back the admin Overview: whether each live
+# demo answered, and short notes the owner leaves for later.
+# ==============================================================================
+
+
+# --- Demo check: one ping of a project's deploy_url ---
+class DemoCheckRead(SQLModel):
+    checked_at: datetime
+    ok: bool
+    # None when no response came back at all (timeout, DNS, refused).
+    status_code: int | None = None
+    response_ms: int | None = None
+    error: str | None = None
+
+
+class DemoCheck(DemoCheckRead, table=True):
+    __tablename__: str = "portfolio_demo_check"
+    id: int | None = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="portfolio_project.id", ondelete="CASCADE", index=True)
+    checked_at: datetime = Field(default_factory=utcnow, index=True)
+
+
+class DemoStatusRead(SQLModel):
+    project_id: int
+    url: str
+    # Oldest first, so it can be drawn left to right as-is.
+    history: list[DemoCheckRead] = []
+
+
+# --- Note to self ---
+class NoteBase(SQLModel):
+    text: str = Field(min_length=1, max_length=500)
+
+
+class NoteCreate(NoteBase):
+    pass
+
+
+class NoteUpdate(SQLModel):
+    text: str | None = Field(default=None, min_length=1, max_length=500)
+    done: bool | None = None
+
+
+class NoteRead(NoteBase):
+    id: int
+    done: bool
+    created_at: datetime
+
+
+class Note(NoteBase, table=True):
+    __tablename__: str = "portfolio_note"
+    id: int | None = Field(default=None, primary_key=True)
+    done: bool = Field(default=False)
+    created_at: datetime = Field(default_factory=utcnow)
