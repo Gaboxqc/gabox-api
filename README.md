@@ -51,6 +51,7 @@ api/
     search.py      Saves what the search engine read, and matches by product key
     matching.py    Title -> product key (pure)
     rule.py        The buying rule (pure, Decimal only)
+  umi/           Umi's landing page (gabrielmayorga.dev/umi): its waitlist
 tests/           pytest suite, runs against in-memory SQLite
 alembic/         Migrations
 docs/            STATPITCH.md — the StatPitch reference
@@ -550,6 +551,22 @@ If nobody can log in to Vendor, create the admin or give an account a new passwo
 ```bash
 python -m scripts.vendor_admin <username>   # asks for the new password twice
 ```
+
+### Umi
+
+The landing page for [Umi](https://github.com/Gaboxqc/Umi) lives in [Gaboxqc/umi-site](https://github.com/Gaboxqc/umi-site) and is frontend only; what it collects is stored here.
+
+| Method | Endpoint | Notes |
+|---|---|---|
+| `POST` | `/umi/waitlist` | Email + `lang` (`en`/`es`). No key. Always 201 with an empty body |
+| `GET` | `/umi/admin/waitlist` | 🔒 Newest first, paginated, total in `X-Total-Count` |
+
+- **Joining twice is one row.** Addresses are stored lowercased and unique; a
+  second signup only refreshes the language.
+- **The answer never says who is on the list.** New, repeated and dropped
+  signups all get the same empty 201.
+- **`website` is a honeypot.** The page hides it from people, so a request that
+  fills it is dropped without being stored.
 
 ---
 

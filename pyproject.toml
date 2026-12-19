@@ -18,6 +18,8 @@ dependencies = [
     # Imported directly by alembic/env.py, which stays independent of app settings.
     "python-dotenv>=1.2.2",
     "httpx>=0.28.1",
+    # Validates addresses for pydantic's EmailStr (Umi's waitlist). No DNS lookups.
+    "email-validator>=2.4.0",
 ]
 
 [project.optional-dependencies]

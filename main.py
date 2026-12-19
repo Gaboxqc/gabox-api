@@ -11,6 +11,7 @@ from api.core.logging import configure_logging
 from api.portfolio.routers import portfolio_router
 from api.statpitch.routers import statpitch_router
 from api.statpitch.routers.fixtures import QUOTA_HEADER
+from api.umi.routers import umi_router
 from api.vendor.app import app as vendor_app
 
 
@@ -51,6 +52,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(portfolio_router, prefix="/portfolio")
     app.include_router(statpitch_router, prefix="/statpitch")
+    app.include_router(umi_router, prefix="/umi")
     # A sub-application, so Vendor keeps its own error shape and docs (/vendor/docs).
     app.mount("/vendor", vendor_app)
 
