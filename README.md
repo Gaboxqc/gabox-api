@@ -51,7 +51,7 @@ api/
     search.py      Saves what the search engine read, and matches by product key
     matching.py    Title -> product key (pure)
     rule.py        The buying rule (pure, Decimal only)
-  umi/           Umi's landing page (gabrielmayorga.dev/umi): its waitlist
+  umi/           Umi's landing page (gabrielmayorga.dev/umi): waitlist and quote requests
 tests/           pytest suite, runs against in-memory SQLite
 alembic/         Migrations
 docs/            STATPITCH.md — the StatPitch reference
@@ -560,13 +560,16 @@ The landing page for [Umi](https://github.com/Gaboxqc/Umi) lives in [Gaboxqc/umi
 |---|---|---|
 | `POST` | `/umi/waitlist` | Email + `lang` (`en`/`es`). No key. Always 201 with an empty body |
 | `GET` | `/umi/admin/waitlist` | 🔒 Newest first, paginated, total in `X-Total-Count` |
+| `POST` | `/umi/quotes` | `name`, `email`, `description`, `languages`, `lang`. No key. Always 201 with an empty body |
+| `GET` | `/umi/admin/quotes` | 🔒 Newest first, paginated, total in `X-Total-Count` |
 
 - **Joining twice is one row.** Addresses are stored lowercased and unique; a
   second signup only refreshes the language.
 - **The answer never says who is on the list.** New, repeated and dropped
   signups all get the same empty 201.
-- **`website` is a honeypot.** The page hides it from people, so a request that
-  fills it is dropped without being stored.
+- **A quote request is never merged with another.** Asking twice is two rows.
+- **`website` is a honeypot** on both forms. The page hides it from people, so a
+  request that fills it is dropped without being stored.
 
 ---
 
