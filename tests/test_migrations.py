@@ -32,8 +32,11 @@ import api.statpitch.quota  # noqa: F401
 import api.statpitch.teams  # noqa: F401
 import api.statpitch.trials  # noqa: F401
 from alembic import command
+from api.vendor.models import Base as VendorBase
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+# Vendor keeps its own SQLAlchemy metadata beside SQLModel's.
+MODEL_TABLES = {**SQLModel.metadata.tables, **VendorBase.metadata.tables}
 
 
 def _alembic_config(database_url: str) -> Config:
@@ -69,18 +72,18 @@ def test_chain_builds_a_database_from_scratch(migrated):
 
 
 def test_every_model_table_exists(migrated):
-    assert set(SQLModel.metadata.tables) - _tables(migrated) == set()
+    assert set(MODEL_TABLES) - _tables(migrated) == set()
 
 
 def test_no_table_exists_that_the_models_do_not_define(migrated):
-    assert _tables(migrated) - set(SQLModel.metadata.tables) == set()
+    assert _tables(migrated) - set(MODEL_TABLES) == set()
 
 
 def test_columns_match_the_models(migrated):
     """Catches a migration that creates a table with the wrong shape."""
     drift = {}
     with sqlite3.connect(migrated) as conn:
-        for name, table in SQLModel.metadata.tables.items():
+        for name, table in MODEL_TABLES.items():
             found = {row[1] for row in conn.execute(f"PRAGMA table_info({name})")}
             expected = {column.name for column in table.columns}
             if found != expected:
@@ -94,7 +97,7 @@ def test_columns_match_the_models(migrated):
 def test_nullability_matches_the_models(migrated):
     mismatches = []
     with sqlite3.connect(migrated) as conn:
-        for name, table in SQLModel.metadata.tables.items():
+        for name, table in MODEL_TABLES.items():
             nullable = {row[1]: not row[3] for row in conn.execute(f"PRAGMA table_info({name})")}
             for column in table.columns:
                 if column.name in nullable and nullable[column.name] != column.nullable:

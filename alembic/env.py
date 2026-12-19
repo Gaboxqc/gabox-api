@@ -13,6 +13,7 @@ import api.core.auth.models  # noqa: F401
 import api.portfolio.models  # noqa: F401
 import api.statpitch.models  # noqa: F401
 from alembic import context
+from api.vendor.models import Base as VendorBase
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -40,7 +41,8 @@ if config.config_file_name is not None:
 # for 'autogenerate' support
 # from myapp import mymodel
 # target_metadata = mymodel.Base.metadata
-target_metadata = SQLModel.metadata
+# Vendor keeps its plain SQLAlchemy tables, with their own naming convention, beside SQLModel's.
+target_metadata = [SQLModel.metadata, VendorBase.metadata]
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:
