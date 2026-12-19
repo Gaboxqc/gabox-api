@@ -12,6 +12,7 @@ from fastapi import APIRouter, Cookie, Depends, Response
 from pydantic import BaseModel
 from sqlalchemy import Engine
 
+from api.core.config import settings
 from api.vendor import accounts
 from api.vendor.accounts import SignedIn
 from api.vendor.routes import ApiError, get_clock, get_engine, public_url
@@ -34,8 +35,14 @@ def current_account(
     engine: Annotated[Engine, Depends(get_engine)],
     clock: Annotated[Callable[[], datetime], Depends(get_clock)],
     vendor_session: Annotated[str | None, Cookie()] = None,
+    dashboard_session: Annotated[str | None, Cookie(alias=settings.session_cookie_name)] = None,
 ) -> SignedIn:
-    account = accounts.signed_in(engine, vendor_session, clock()) if vendor_session else None
+    """A Vendor login first; else Gabriel's portfolio dashboard login, which is Vendor's admin.
+    The screens call the API's own address, so the browser sends the dashboard's cookie."""
+    now = clock()
+    account = accounts.signed_in(engine, vendor_session, now) if vendor_session else None
+    if account is None and dashboard_session:
+        account = accounts.dashboard_admin(engine, dashboard_session, now)
     if account is None:
         raise ApiError(401, "not_logged_in", "Log in first.")
     return account

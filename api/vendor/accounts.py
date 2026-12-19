@@ -15,7 +15,9 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from sqlalchemy import ColumnElement, Engine, delete, func, select, update
 from sqlalchemy.orm import Session
+from sqlmodel import Session as SQLModelSession
 
+from api.core.auth.sessions import load_valid_session
 from api.vendor.models import Account, LoginSession
 
 SESSION_LIFE = timedelta(days=30)
@@ -186,6 +188,36 @@ def signed_in(engine: Engine, token: str, now: datetime) -> SignedIn | None:
             id=account.id,
             username=account.username,
             is_admin=account.is_admin,
+            money_usd=account.money_usd,
+        )
+
+
+def dashboard_admin(engine: Engine, dashboard_token: str, now: datetime) -> SignedIn | None:
+    """Gabriel signed in to his portfolio dashboard is Vendor's admin, as StatPitch also counts
+    him. The Vendor admin account with his username stands for him, made the first time if there
+    is none. None if the dashboard session is not live, or if that name belongs to a seller or a
+    disabled account: a seller never becomes admin because of a name."""
+    with SQLModelSession(engine) as db:
+        dashboard = load_valid_session(db, dashboard_token)
+        if dashboard is None or not dashboard.user.is_active:
+            return None
+        name = clean_username(dashboard.user.username)
+    with Session(engine) as session:
+        account = session.scalars(select(Account).where(_named(name))).first()
+        if account is None:
+            try:
+                # A password nobody knows: this account is only reached through the dashboard,
+                # unless scripts/vendor_admin.py gives it one.
+                create_account(engine, name, secrets.token_urlsafe(32), now, is_admin=True)
+            except AccountError:
+                return None  # a name Vendor cannot use, or made by another request just now
+            account = session.scalars(select(Account).where(_named(name))).first()
+        if account is None or not account.is_admin or account.disabled:
+            return None
+        return SignedIn(
+            id=account.id,
+            username=account.username,
+            is_admin=True,
             money_usd=account.money_usd,
         )
 
