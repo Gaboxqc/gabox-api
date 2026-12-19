@@ -82,3 +82,14 @@ def test_a_vendor_login_still_wins(dashboard: tuple[Engine, str]) -> None:
     )
     client.cookies.set(settings.session_cookie_name, token)
     assert client.get("/api/me").json()["username"] == "ana"
+
+
+def test_the_dashboard_admin_can_change_their_money(dashboard: tuple[Engine, str]) -> None:
+    _, token = dashboard
+    client = browser_with(token)
+    answer = client.patch(
+        "/api/me", json={"money_usd": "500"}, headers={"Origin": "https://testserver"}
+    )
+    assert answer.status_code == 200
+    assert answer.json()["money_usd"] == "500.00"
+    assert client.get("/api/me").json()["money_usd"] == "500.00"

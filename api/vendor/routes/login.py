@@ -3,6 +3,7 @@ endpoint depends on: no live session, no answer but 401. `current_admin` adds 40
 
 import re
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
@@ -132,7 +133,6 @@ def change_me(
     change: MeChange,
     account: Annotated[SignedIn, Depends(current_account)],
     engine: Annotated[Engine, Depends(get_engine)],
-    clock: Annotated[Callable[[], datetime], Depends(get_clock)],
     vendor_session: Annotated[str | None, Cookie()] = None,
 ) -> Me:
     """Change your own money, password, or both. The account is the session's, never the
@@ -165,7 +165,7 @@ def change_me(
             raise ApiError(403, "wrong_password", str(wrong)) from wrong
     if money is not None:
         accounts.set_money(engine, account.id, money)
-    now = accounts.signed_in(engine, vendor_session or "", clock())
-    if now is None:
-        raise ApiError(401, "not_logged_in", "Log in first.")
-    return me_of(now)
+        # The account as it is now. Not looked up again by the Vendor cookie: with the dashboard
+        # login there is none.
+        account = replace(account, money_usd=money)
+    return me_of(account)
