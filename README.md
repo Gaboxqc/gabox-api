@@ -54,7 +54,7 @@ api/
 tests/           pytest suite, runs against in-memory SQLite
 alembic/         Migrations
 docs/            STATPITCH.md — the StatPitch reference
-scripts/         create_admin, backfill_crests, vendor_copy
+scripts/         create_admin, backfill_crests, vendor_copy, vendor_admin
 main.py          create_app() factory
 ```
 
@@ -543,6 +543,12 @@ To move Vendor's live data here once:
 ```bash
 python -m scripts.vendor_copy --from "postgresql://...old database..."          # check
 python -m scripts.vendor_copy --from "postgresql://...old database..." --copy   # copy
+```
+
+If nobody can log in to Vendor, create the admin or give an account a new password. A reset also lifts a lockout and ends the account's sessions:
+
+```bash
+python -m scripts.vendor_admin <username>   # asks for the new password twice
 ```
 
 ---
