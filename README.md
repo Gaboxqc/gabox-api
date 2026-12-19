@@ -54,7 +54,7 @@ api/
 tests/           pytest suite, runs against in-memory SQLite
 alembic/         Migrations
 docs/            STATPITCH.md — the StatPitch reference
-scripts/         create_admin, backfill_crests, vendor_copy
+scripts/         create_admin, backfill_crests, vendor_copy, vendor_admin
 main.py          create_app() factory
 ```
 
@@ -525,7 +525,7 @@ Needs the optional extra (`pip install -e ".[crests]"`) and R2 credentials.
 
 ### Vendor
 
-Vendor is mounted as its own sub-application at `/vendor`, with its own docs at [`/vendor/docs`](https://api.gabrielmayorga.dev/vendor/docs). The code and its decisions came from [Gaboxqc/Vendor](https://github.com/Gaboxqc/Vendor) (decision 032 there). It keeps the error shape its screens expect, `{"code": ..., "message": ...}`, and every path keeps the `/api` they already call. The personal site forwards `gabrielmayorga.dev/vendor/api/...` here unchanged, so the login cookie (`vendor_session`, path `/vendor`) stays first-party.
+Vendor is mounted as its own sub-application at `/vendor`, with its own docs at [`/vendor/docs`](https://api.gabrielmayorga.dev/vendor/docs). The code and its decisions came from [Gaboxqc/Vendor](https://github.com/Gaboxqc/Vendor) (decision 032 there). It keeps the error shape its screens expect, `{"code": ..., "message": ...}`, and every path keeps the `/api` they already call. The screens call `https://api.gabrielmayorga.dev/vendor/api/...` directly with credentials, like StatPitch, so the browser sends both Vendor's login cookie (`vendor_session`, path `/vendor`) and the dashboard's admin cookie. A seller logs in with a Vendor account. When there is no Vendor login, a live dashboard session counts as Vendor's admin: the Vendor admin account with the same username stands for it, and is created the first time. A seller with that username never becomes admin.
 
 | Who | Paths |
 |---|---|
@@ -543,6 +543,12 @@ To move Vendor's live data here once:
 ```bash
 python -m scripts.vendor_copy --from "postgresql://...old database..."          # check
 python -m scripts.vendor_copy --from "postgresql://...old database..." --copy   # copy
+```
+
+If nobody can log in to Vendor, create the admin or give an account a new password. A reset also lifts a lockout and ends the account's sessions:
+
+```bash
+python -m scripts.vendor_admin <username>   # asks for the new password twice
 ```
 
 ---
