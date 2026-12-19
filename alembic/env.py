@@ -12,6 +12,7 @@ import api.core.audit  # noqa: F401
 import api.core.auth.models  # noqa: F401
 import api.portfolio.models  # noqa: F401
 import api.statpitch.models  # noqa: F401
+import api.umi.models  # noqa: F401
 from alembic import context
 from api.vendor.models import Base as VendorBase
 

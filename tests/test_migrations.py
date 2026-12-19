@@ -31,6 +31,7 @@ import api.statpitch.motd  # noqa: F401
 import api.statpitch.quota  # noqa: F401
 import api.statpitch.teams  # noqa: F401
 import api.statpitch.trials  # noqa: F401
+import api.umi.models  # noqa: F401
 from alembic import command
 from api.vendor.models import Base as VendorBase
 
