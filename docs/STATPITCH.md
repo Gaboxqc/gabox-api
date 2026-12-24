@@ -630,7 +630,9 @@ There is none. **This API holds no third-party credential at all.**
 
 Prices come from StatPitch, keyed by `fixture_id` and free to us. Scores come
 from ESPN's scoreboard, which is keyless and unmetered — one request per
-competition per run, covering the whole lookback as a date range.
+competition for each calendar month in the lookback, so one or two per run. ESPN
+stopped accepting date ranges, so results are fetched by month and trimmed to the
+last 15 days. That outlasts the 14 days an unsettled fixture is kept.
 
 The Odds API is gone from this codebase entirely. Its 500/month allowance is
 spent by the model API on the 25-book price panel behind the card, and asking it

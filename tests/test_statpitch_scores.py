@@ -7,21 +7,26 @@ difference between them is the sharpest edge in this module.
 """
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import httpx
 import pytest
 
 from api.statpitch.scores_service import (
+    _DEFAULT_DAYS_BACK,
     _build_score,
-    _date_range,
+    _months,
     _parse_score,
+    _window,
     fetch_scores,
 )
-from api.statpitch.settlement import apply_scores
+from api.statpitch.settlement import _ABANDON_AFTER_DAYS, apply_scores
 
 FIXTURES = Path(__file__).parent / "fixtures" / "statpitch"
+
+# A day on which every match in the capture is inside a three-day lookback.
+TODAY = date(2026, 8, 30)
 
 
 def _events() -> list[dict]:
@@ -116,17 +121,25 @@ class TestAScheduledMatchIsNotADraw:
         assert settled == 0
 
 
-class TestDateRange:
-    def test_the_range_spans_the_lookback_through_tomorrow(self):
-        """One request per competition instead of one per day."""
-        start, _, end = _date_range(3).partition("-")
-
-        assert len(start) == 8 and len(end) == 8
-        assert start.isdigit() and end.isdigit()
-        assert int(end) > int(start)
+class TestWindow:
+    def test_it_spans_the_lookback_through_tomorrow(self):
+        assert _window(3, date(2026, 8, 31)) == (date(2026, 8, 28), date(2026, 9, 1))
 
     def test_a_zero_lookback_still_covers_a_day(self):
-        assert _date_range(0).count("-") == 1
+        assert _window(0, date(2026, 8, 31)) == (date(2026, 8, 30), date(2026, 9, 1))
+
+    def test_a_window_inside_one_month_needs_one_request(self):
+        assert _months(date(2026, 12, 9), date(2026, 12, 25)) == ["202612"]
+
+    def test_a_window_across_two_months_needs_both(self):
+        assert _months(date(2026, 11, 20), date(2026, 12, 6)) == ["202611", "202612"]
+
+    def test_a_window_across_new_year_needs_both_years(self):
+        assert _months(date(2026, 12, 20), date(2027, 1, 5)) == ["202612", "202701"]
+
+    def test_the_default_outlasts_the_wait_for_a_result(self):
+        """A shorter lookback would drop a fixture whose result ESPN has."""
+        assert _DEFAULT_DAYS_BACK > _ABANDON_AFTER_DAYS
 
 
 class TestFetching:
@@ -146,7 +159,7 @@ class TestFetching:
 
         _mock_espn(monkeypatch, handler)
 
-        result = await fetch_scores({"ENG.PL", "ESP.LALIGA"})
+        result = await fetch_scores({"ENG.PL", "ESP.LALIGA"}, 3, today=TODAY)
 
         assert any("ENG.PL" in w for w in result.warnings)
         assert result.scores, "the healthy competition should still have settled"
@@ -170,8 +183,52 @@ class TestFetching:
 
         _mock_espn(monkeypatch, handler)
 
-        result = await fetch_scores({"ENG.PL"})
+        result = await fetch_scores({"ENG.PL"}, 3, today=TODAY)
 
         assert result.requests_used == 1
         assert {s.competition_id for s in result.scores} == {"ENG.PL"}
         assert sum(1 for s in result.scores if s.completed) == 3
+
+    @pytest.mark.anyio
+    async def test_it_asks_by_month_and_never_by_range(self, monkeypatch):
+        """ESPN answers a `YYYYMMDD-YYYYMMDD` range with a 400."""
+        asked = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            asked.append(request.url.params["dates"])
+            return httpx.Response(200, json={"events": []})
+
+        _mock_espn(monkeypatch, handler)
+
+        result = await fetch_scores({"ENG.PL"}, 15, today=date(2027, 1, 5))
+
+        assert asked == ["202612", "202701"]
+        assert result.requests_used == 2
+
+    @pytest.mark.anyio
+    async def test_matches_outside_the_lookback_are_dropped(self, monkeypatch):
+        """A month holds matches settlement has no business comparing against."""
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json={"events": _events()})
+
+        _mock_espn(monkeypatch, handler)
+
+        result = await fetch_scores({"ENG.PL"}, 3, today=date(2026, 8, 15))
+
+        assert result.requests_used == 1
+        assert result.scores == []
+
+    @pytest.mark.anyio
+    async def test_one_failing_month_does_not_lose_the_other(self, monkeypatch):
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.params["dates"] == "202609":
+                return httpx.Response(500, text="upstream boom")
+            return httpx.Response(200, json={"events": _events()})
+
+        _mock_espn(monkeypatch, handler)
+
+        result = await fetch_scores({"ENG.PL"}, 3, today=date(2026, 8, 31))
+
+        assert result.scores
+        assert any("202609" in w for w in result.warnings)

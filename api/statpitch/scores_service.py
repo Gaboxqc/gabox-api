@@ -30,7 +30,7 @@ results up.
 
 import logging
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
 
@@ -40,13 +40,20 @@ log = logging.getLogger("statpitch.scores")
 
 _ESPN_BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 
-# The scoreboard accepts `dates=YYYYMMDD` or a `YYYYMMDD-YYYYMMDD` range, so one
-# request covers a whole lookback per competition rather than one per day.
-_DATE_FORMAT = "%Y%m%d"
+# The scoreboard accepts a day (`YYYYMMDD`) or a month (`YYYYMM`). It used to
+# accept a `YYYYMMDD-YYYYMMDD` range as well and now answers that with a 400, so
+# a lookback is fetched as the months it touches and trimmed to its days here.
+_MONTH_FORMAT = "%Y%m"
 
-# How far back to look by default. Results can arrive late and a fixture stays
-# unsettled until one does, so the window is wider than a single day.
-_DEFAULT_DAYS_BACK = 3
+# Above the busiest month of any competition we serve, so a page is never cut
+# short without anyone noticing.
+_EVENT_LIMIT = 500
+
+# How far back to look. Settlement waits 14 days for a result before dropping a
+# fixture, so looking back any less loses results that arrive after an outage.
+# The extra day is the time zone: a fixture's age is counted in local days, which
+# run behind the UTC days used here.
+_DEFAULT_DAYS_BACK = 15
 
 
 @dataclass
@@ -81,17 +88,20 @@ class ScoresFetch:
     requests_used: int = 0
 
 
-def _date_range(days_back: int) -> str:
-    """`YYYYMMDD-YYYYMMDD`, from `days_back` ago through tomorrow.
+def _window(days_back: int, today: date) -> tuple[date, date]:
+    """First and last UTC day to keep, from `days_back` ago through tomorrow.
 
     Tomorrow rather than today because ESPN files a fixture under its own local
     matchday, which can be a day ahead of ours for a late kickoff. Including it
     costs nothing — an unfinished match simply arrives with `completed` false.
     """
-    today = datetime.now(UTC).date()
-    start = today - timedelta(days=max(1, days_back))
-    end = today + timedelta(days=1)
-    return f"{start.strftime(_DATE_FORMAT)}-{end.strftime(_DATE_FORMAT)}"
+    return today - timedelta(days=max(1, days_back)), today + timedelta(days=1)
+
+
+def _months(start: date, end: date) -> list[str]:
+    """Every month the window touches, as `YYYYMM`, in order."""
+    days = (end - start).days + 1
+    return sorted({(start + timedelta(days=n)).strftime(_MONTH_FORMAT) for n in range(days)})
 
 
 def _parse_score(raw: object) -> int | None:
@@ -150,16 +160,25 @@ def _build_score(event: dict, competition_id: str) -> MatchScore | None:
     )
 
 
-async def fetch_scores(competitions: set[str], days_back: int = _DEFAULT_DAYS_BACK) -> ScoresFetch:
+async def fetch_scores(
+    competitions: set[str],
+    days_back: int = _DEFAULT_DAYS_BACK,
+    *,
+    today: date | None = None,
+) -> ScoresFetch:
     """Fetch recent results for every configured competition.
 
-    One request per competition, covering the whole lookback as a date range.
-    Never raises: a competition that fails becomes a warning and the rest still
+    One request per competition per month the lookback touches. Matches outside
+    the lookback are dropped, so a month's worth of results never reaches the
+    name matching in settlement.
+
+    Never raises: a request that fails becomes a warning and the rest still
     settle, because a run that prices fixtures but cannot settle them has still
     done most of its job.
     """
     result = ScoresFetch()
-    dates = _date_range(days_back)
+    start, end = _window(days_back, today or datetime.now(UTC).date())
+    months = _months(start, end)
 
     async with httpx.AsyncClient(timeout=30.0) as client:
         for competition_id in sorted(competitions):
@@ -170,22 +189,32 @@ async def fetch_scores(competitions: set[str], days_back: int = _DEFAULT_DAYS_BA
                 )
                 continue
 
-            try:
-                response = await client.get(
-                    f"{_ESPN_BASE}/{slug}/scoreboard", params={"dates": dates}
-                )
-                response.raise_for_status()
-                payload = response.json()
-                result.requests_used += 1
-            except Exception as exc:
-                result.warnings.append(f"Could not fetch scores for {competition_id}: {exc}")
-                continue
+            for month in months:
+                try:
+                    response = await client.get(
+                        f"{_ESPN_BASE}/{slug}/scoreboard",
+                        params={"dates": month, "limit": _EVENT_LIMIT},
+                    )
+                    response.raise_for_status()
+                    payload = response.json()
+                    result.requests_used += 1
+                except Exception as exc:
+                    result.warnings.append(
+                        f"Could not fetch scores for {competition_id} ({month}): {exc}"
+                    )
+                    continue
 
-            for event in payload.get("events") or []:
-                score = _build_score(event, competition_id)
-                if score is not None:
-                    result.scores.append(score)
+                for event in payload.get("events") or []:
+                    score = _build_score(event, competition_id)
+                    if score is not None and start <= score.commence_time.date() <= end:
+                        result.scores.append(score)
 
     completed = sum(1 for score in result.scores if score.completed)
-    log.info("Fetched %d score(s) over %s, %d completed.", len(result.scores), dates, completed)
+    log.info(
+        "Fetched %d score(s) from %s to %s, %d completed.",
+        len(result.scores),
+        start,
+        end,
+        completed,
+    )
     return result

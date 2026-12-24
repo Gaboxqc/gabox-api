@@ -649,7 +649,7 @@ async def run_sync(session: Session) -> SyncReport:
         # nothing, so the whole class of "not configured" and "quota exhausted"
         # failure is gone. A competition that fails becomes a warning and the
         # rest still settle.
-        scores = await fetch_scores(competitions, days_back=3)
+        scores = await fetch_scores(competitions)
         report.warnings.extend(scores.warnings)
         report.settled = apply_scores(session, unsettled, scores.scores)
 
