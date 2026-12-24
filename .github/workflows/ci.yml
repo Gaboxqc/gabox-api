@@ -18,18 +18,19 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v5
         with:
+          version: "0.14.0"
           enable-cache: true
 
-      # `-r pyproject.toml` installs the declared dependencies without building
-      # the project itself, which the flat layout does not support.
+      # The exact versions in uv.lock, which is also what Vercel installs.
+      # --locked fails if pyproject.toml changed and the lock was not updated.
       - name: Install dependencies
-        run: uv pip install --system -r pyproject.toml --extra dev
+        run: uv sync --locked --extra dev
 
       - name: Lint
-        run: ruff check .
+        run: uv run --no-sync ruff check .
 
       - name: Format
-        run: black --check api tests main.py
+        run: uv run --no-sync black --check api tests main.py
 
       - name: Test
-        run: pytest -q
+        run: uv run --no-sync pytest -q
