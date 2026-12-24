@@ -69,13 +69,13 @@ Requires Python 3.12+ and a PostgreSQL database.
 git clone https://github.com/Gaboxqc/GaboxAPI.git
 ```
 
-Create and activate a virtual environment, then install the dependencies with [uv](https://docs.astral.sh/uv/):
+Install the dependencies with [uv](https://docs.astral.sh/uv/), which creates `.venv`, then activate it:
 
 ```bash
-uv pip install -r pyproject.toml --extra dev
+uv sync --locked --extra dev
 ```
 
-This installs what `pyproject.toml` declares without building the project itself. The repo is a flat layout rather than an installable package, so `main` and `api` are imported from the working directory — `pytest` is configured with `pythonpath = ["."]` to match. CI installs exactly the same way.
+This installs the exact versions in `uv.lock`, the same ones CI and Vercel use, without building the project itself. To add or update a package, edit `pyproject.toml` and run `uv lock`, or `uv lock --upgrade-package <name>` for a newer version within its range, and commit `uv.lock`. The repo is a flat layout rather than an installable package, so `main` and `api` are imported from the working directory — `pytest` is configured with `pythonpath = ["."]` to match. CI installs exactly the same way.
 
 Copy the example environment file and fill it in:
 
@@ -485,7 +485,7 @@ python -m scripts.backfill_crests --dry-run
 python -m scripts.backfill_crests
 ```
 
-Needs the optional extra (`pip install -e ".[crests]"`) and R2 credentials.
+Needs the optional extra (`uv sync --locked --extra dev --extra crests`) and R2 credentials.
 
 - **Source is ESPN's public team list** — no key, and it carries a dark-background
   badge variant, which matters on a near-black UI. Measured coverage: all 96
