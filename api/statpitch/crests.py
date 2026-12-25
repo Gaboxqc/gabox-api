@@ -274,7 +274,7 @@ def normalise_crest(raw: bytes, size: int) -> bytes:
         # `thumbnail` only ever shrinks, so a badge smaller than the target is
         # left exactly as it is — which is the case worth detecting.
         before = image.size
-        image.thumbnail((size, size), Image.LANCZOS)
+        image.thumbnail((size, size), Image.Resampling.LANCZOS)
         resampled = image.size != before
 
         # Centre on a square transparent canvas: a wide badge and a tall one

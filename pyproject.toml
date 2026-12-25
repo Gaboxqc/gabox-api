@@ -35,6 +35,7 @@ dev = [
     "ruff>=0.15.0",
     "pytest>=8.4.0",
     "pre-commit>=4.6.0",
+    "mypy>=2.5.0",
 ]
 
 [tool.black]
@@ -50,6 +51,22 @@ exclude = ["alembic/versions"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.12"
+# StatPitch, plus whatever it imports from api/core. The other apps are not
+# checked yet.
+files = ["api/statpitch"]
+# Without this, a function with no annotations is skipped without a word.
+check_untyped_defs = true
+# An ignore that has stopped being needed fails, so none outlives its reason.
+warn_unused_ignores = true
+
+# Only the crest backfill uses these, and CI does not install them. Named one by
+# one so that any other untyped library fails the check.
+[[tool.mypy.overrides]]
+module = ["boto3", "botocore.*", "PIL.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

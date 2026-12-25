@@ -35,9 +35,10 @@ class StatPitchApiKey(SQLModel, table=True):
     """One issued key. Revoked rather than deleted, so a key that turns up in a
     log later can still be identified."""
 
-    __tablename__: str = "statpitch_api_key"
+    __tablename__ = "statpitch_api_key"
 
-    id: int | None = Field(default=None, primary_key=True)
+    # None until the row is saved. Typed as int because every reader has a saved one.
+    id: int = Field(default=None, primary_key=True)
     account_id: int = Field(foreign_key="statpitch_account.id", ondelete="CASCADE", index=True)
     # What the owner called it — "staging", "my bot". Purely for their own
     # benefit when deciding which one to revoke.
@@ -126,8 +127,10 @@ def revoke(db: Session, key: StatPitchApiKey) -> None:
 
 
 def list_for(db: Session, account_id: int) -> list[StatPitchApiKey]:
-    return db.exec(
-        select(StatPitchApiKey)
-        .where(StatPitchApiKey.account_id == account_id)
-        .order_by(col(StatPitchApiKey.created_at).desc())
-    ).all()
+    return list(
+        db.exec(
+            select(StatPitchApiKey)
+            .where(StatPitchApiKey.account_id == account_id)
+            .order_by(col(StatPitchApiKey.created_at).desc())
+        ).all()
+    )

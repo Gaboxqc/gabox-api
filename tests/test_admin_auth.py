@@ -3,10 +3,11 @@
 from datetime import timedelta
 
 import pytest
+from pydantic import ValidationError
 from sqlmodel import Session, select
 
 from api.core.auth.models import AdminSession, AdminUser, utcnow
-from api.core.config import settings
+from api.core.config import Settings, settings
 
 SESSION_COOKIE = "gabox_session"
 CSRF_COOKIE = "gabox_csrf"
@@ -321,3 +322,14 @@ def test_sessions_listing_marks_the_current_session(client, login):
     rows = client.get("/auth/sessions", headers=csrf).json()
     assert len(rows) == 1
     assert rows[0]["current"] is True
+
+
+def test_samesite_setting_ignores_case_and_rejects_unknown_values(monkeypatch):
+    """The setting's type lists the lowercase values, so lowercasing has to
+    happen before the type is checked."""
+    monkeypatch.setenv("SESSION_COOKIE_SAMESITE", "Strict")
+    assert Settings().session_cookie_samesite == "strict"
+
+    monkeypatch.setenv("SESSION_COOKIE_SAMESITE", "sometimes")
+    with pytest.raises(ValidationError):
+        Settings()

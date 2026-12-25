@@ -216,5 +216,5 @@ def prune_old_attempts(db: Session) -> None:
     serverless deployment has no natural place to run.
     """
     cutoff = utcnow() - timedelta(seconds=settings.statpitch_login_attempt_window_seconds * 8)
-    db.exec(delete(StatPitchLoginAttempt).where(StatPitchLoginAttempt.attempted_at < cutoff))
+    db.exec(delete(StatPitchLoginAttempt).where(col(StatPitchLoginAttempt.attempted_at) < cutoff))
     db.commit()

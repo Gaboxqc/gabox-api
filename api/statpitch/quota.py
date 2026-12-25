@@ -41,7 +41,7 @@ class StatPitchPredictionUnlock(SQLModel, table=True):
     evaporate with it.
     """
 
-    __tablename__: str = "statpitch_prediction_unlock"
+    __tablename__ = "statpitch_prediction_unlock"
     __table_args__ = (
         UniqueConstraint("account_id", "fixture_id", name="uq_statpitch_unlock_account_fixture"),
     )

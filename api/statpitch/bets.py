@@ -17,6 +17,7 @@ row itself.
 """
 
 from datetime import date
+from typing import Any
 
 from sqlmodel import Session, col, select
 
@@ -113,13 +114,13 @@ def _staked_selections(
 
 def _pick(selection: StatPitchSelection, fixture: StatPitchFixture) -> BetPickRead:
     """One staked selection, carrying enough fixture to render on its own."""
-    return BetPickRead(
-        **{
-            field: getattr(selection, field)
-            for field in BetPickRead.model_fields
-            if hasattr(selection, field)
-        }
-        | {
+    values: dict[str, Any] = {
+        field: getattr(selection, field)
+        for field in BetPickRead.model_fields
+        if hasattr(selection, field)
+    }
+    values.update(
+        {
             "fixture_id": fixture.fixture_id,
             "competition_id": fixture.competition_id,
             "competition_name": fixture.competition_name,
@@ -133,6 +134,7 @@ def _pick(selection: StatPitchSelection, fixture: StatPitchFixture) -> BetPickRe
             "commence_time": fixture.commence_time,
         }
     )
+    return BetPickRead(**values)
 
 
 def build_bets_today(session: Session, day: date, tier: Tier) -> BetsTodayRead:

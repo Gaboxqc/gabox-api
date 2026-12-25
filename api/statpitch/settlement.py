@@ -9,6 +9,7 @@ construction rather than by scheduling luck.
 """
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
@@ -75,7 +76,7 @@ def selection_won(selection: str, home_score: int, away_score: int) -> bool:
 
 
 def apply_scores(
-    session: Session, fixtures: list[StatPitchFixture], scores: list[MatchScore]
+    session: Session, fixtures: Sequence[StatPitchFixture], scores: list[MatchScore]
 ) -> int:
     """Attach final scores to unsettled fixtures. Returns how many settled."""
     completed = [
@@ -243,7 +244,7 @@ def _rule_ledger_row(
     )
 
 
-def bank_ledger(session: Session, fixtures: list[StatPitchFixture]) -> int:
+def bank_ledger(session: Session, fixtures: Sequence[StatPitchFixture]) -> int:
     """Write ledger rows for settled fixtures, then mark them banked.
 
     A fixture with a result but no qualifying pick is still marked `ledgered`:

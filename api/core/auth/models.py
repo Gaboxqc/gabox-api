@@ -21,9 +21,10 @@ def utcnow() -> datetime:
 
 
 class AdminUser(SQLModel, table=True):
-    __tablename__: str = "admin_user"
+    __tablename__ = "admin_user"
 
-    id: int | None = Field(default=None, primary_key=True)
+    # None until the row is saved. Typed as int because every reader has a saved one.
+    id: int = Field(default=None, primary_key=True)
     username: str = Field(unique=True, index=True, min_length=3, max_length=64)
     # argon2id PHC string: algorithm, parameters and salt travel with the hash,
     # so the parameters can be raised later without invalidating old passwords.
@@ -44,7 +45,7 @@ class AdminSession(SQLModel, table=True):
     already talks to Postgres.
     """
 
-    __tablename__: str = "admin_session"
+    __tablename__ = "admin_session"
 
     id: int | None = Field(default=None, primary_key=True)
     # Only the SHA-256 of the token is stored, so a database leak does not hand
@@ -74,7 +75,7 @@ class LoginAttempt(SQLModel, table=True):
     counter would reset continuously and enforce nothing.
     """
 
-    __tablename__: str = "admin_login_attempt"
+    __tablename__ = "admin_login_attempt"
 
     id: int | None = Field(default=None, primary_key=True)
     username: str = Field(index=True, max_length=64)

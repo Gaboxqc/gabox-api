@@ -38,7 +38,7 @@ log = logging.getLogger("statpitch.teams")
 class StatPitchTeam(SQLModel, table=True):
     """One club. Permanent — never pruned, unlike the fixtures that reference it."""
 
-    __tablename__: str = "statpitch_team"
+    __tablename__ = "statpitch_team"
 
     id: int | None = Field(default=None, primary_key=True)
 

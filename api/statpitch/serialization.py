@@ -21,7 +21,7 @@ as missing data rather than as something worth paying for. Leaving the key out
 entirely is unambiguous; `locked` says why.
 """
 
-from collections.abc import Container
+from collections.abc import Container, Sequence
 from datetime import date, datetime
 from typing import Any, Literal
 
@@ -211,7 +211,7 @@ def serialize_fixture(
 
 
 def serialize_fixtures(
-    fixtures: list[StatPitchFixture],
+    fixtures: Sequence[StatPitchFixture],
     tier: Tier,
     *,
     unlocked_ids: Container[str] | None = None,

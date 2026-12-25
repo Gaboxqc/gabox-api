@@ -3,7 +3,7 @@
 import logging
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
-from sqlmodel import select
+from sqlmodel import col, select
 
 from api.core.auth.deps import SessionDependency
 from api.core.auth.models import AdminRead, AdminSession, AdminUser, LoginRequest
@@ -203,7 +203,7 @@ async def list_sessions(db: SessionDep, session: SessionDependency):
     rows = db.exec(
         select(AdminSession)
         .where(AdminSession.user_id == session.user_id)
-        .order_by(AdminSession.created_at.desc())
+        .order_by(col(AdminSession.created_at).desc())
     ).all()
     return [
         {
