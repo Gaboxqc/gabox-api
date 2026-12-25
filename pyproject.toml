@@ -36,6 +36,7 @@ dev = [
     "pytest>=8.4.0",
     "pre-commit>=4.6.0",
     "mypy>=2.5.0",
+    "jinja2==2.10",
 ]
 
 [tool.black]
