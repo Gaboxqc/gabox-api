@@ -69,6 +69,3 @@ def current_window(span_days: int | None = None) -> Window:
         today=today,
         tomorrow=today + timedelta(days=span),
     )
-
-
-DELIBERATE_TYPE_ERROR: int = "removed in the next commit"
