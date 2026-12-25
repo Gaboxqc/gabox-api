@@ -27,7 +27,7 @@ log = logging.getLogger("statpitch.grants")
 class StatPitchTierGrant(SQLModel, table=True):
     """One tier change. Written once and never touched again."""
 
-    __tablename__: str = "statpitch_tier_grant"
+    __tablename__ = "statpitch_tier_grant"
 
     id: int | None = Field(default=None, primary_key=True)
     account_id: int = Field(foreign_key="statpitch_account.id", ondelete="CASCADE", index=True)
@@ -121,8 +121,10 @@ def grant(
 
 def history(db: Session, account_id: int) -> list[StatPitchTierGrant]:
     """Every grant for an account, newest first."""
-    return db.exec(
-        select(StatPitchTierGrant)
-        .where(StatPitchTierGrant.account_id == account_id)
-        .order_by(col(StatPitchTierGrant.granted_at).desc(), col(StatPitchTierGrant.id).desc())
-    ).all()
+    return list(
+        db.exec(
+            select(StatPitchTierGrant)
+            .where(StatPitchTierGrant.account_id == account_id)
+            .order_by(col(StatPitchTierGrant.granted_at).desc(), col(StatPitchTierGrant.id).desc())
+        ).all()
+    )

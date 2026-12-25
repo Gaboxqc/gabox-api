@@ -44,9 +44,10 @@ TrialStatus = Literal["pending", "approved", "declined"]
 class StatPitchTrialRequest(SQLModel, table=True):
     """One request for the trial, and what came of it."""
 
-    __tablename__: str = "statpitch_trial_request"
+    __tablename__ = "statpitch_trial_request"
 
-    id: int | None = Field(default=None, primary_key=True)
+    # None until the row is saved. Typed as int because every reader has a saved one.
+    id: int = Field(default=None, primary_key=True)
     account_id: int = Field(foreign_key="statpitch_account.id", ondelete="CASCADE", index=True)
 
     status: str = Field(default="pending", index=True, max_length=16)
@@ -99,7 +100,7 @@ def queue(db: Session, status: str | None = "pending") -> list[StatPitchTrialReq
     statement = select(StatPitchTrialRequest)
     if status:
         statement = statement.where(col(StatPitchTrialRequest.status) == status)
-    return db.exec(statement.order_by(col(StatPitchTrialRequest.requested_at))).all()
+    return list(db.exec(statement.order_by(col(StatPitchTrialRequest.requested_at))).all())
 
 
 def open_request(

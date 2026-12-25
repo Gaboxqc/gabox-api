@@ -40,7 +40,7 @@ class StatPitchMatchOfTheDay(SQLModel, table=True):
     its subject is pruned is not much of a record.
     """
 
-    __tablename__: str = "statpitch_match_of_the_day"
+    __tablename__ = "statpitch_match_of_the_day"
 
     id: int | None = Field(default=None, primary_key=True)
     # The Nicaragua-local day this is the pick for. Unique, which is what makes

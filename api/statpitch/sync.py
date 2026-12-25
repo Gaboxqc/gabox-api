@@ -113,7 +113,8 @@ def _to_row(
     if prediction is None:
         return None
 
-    row = StatPitchFixture(
+    # The two club ids are filled in by `link_fixtures`, once the names are known.
+    row = StatPitchFixture(  # type: ignore[call-arg]
         fixture_id=fixture.fixture_id,
         competition_id=fixture.competition_id,
         season=fixture.season,
@@ -299,7 +300,7 @@ def _upsert(session: Session, incoming: list[StatPitchFixture]) -> int:
     existing = {
         row.fixture_id: row
         for row in session.exec(
-            select(StatPitchFixture).where(StatPitchFixture.fixture_id.in_(ids))
+            select(StatPitchFixture).where(col(StatPitchFixture.fixture_id).in_(ids))
         ).all()
     }
 
@@ -624,7 +625,7 @@ async def run_sync(session: Session) -> SyncReport:
         session.exec(
             select(StatPitchFixture.fixture_id).where(
                 col(StatPitchFixture.fixture_id).in_([row.fixture_id for row in rows]),
-                StatPitchFixture.ledgered.is_(True),
+                col(StatPitchFixture.ledgered).is_(True),
             )
         ).all()
     )
@@ -641,7 +642,7 @@ async def run_sync(session: Session) -> SyncReport:
 
     # ── 3. Results ───────────────────────────────────────────────────────────
     unsettled = session.exec(
-        select(StatPitchFixture).where(StatPitchFixture.actual_result.is_(None))
+        select(StatPitchFixture).where(col(StatPitchFixture.actual_result).is_(None))
     ).all()
 
     if unsettled:
@@ -656,8 +657,8 @@ async def run_sync(session: Session) -> SyncReport:
     # ── 4. Ledger, then prune ────────────────────────────────────────────────
     settled = session.exec(
         select(StatPitchFixture).where(
-            StatPitchFixture.actual_result.is_not(None),
-            StatPitchFixture.ledgered.is_(False),
+            col(StatPitchFixture.actual_result).is_not(None),
+            col(StatPitchFixture.ledgered).is_(False),
         )
     ).all()
     report.ledgered = bank_ledger(session, settled)

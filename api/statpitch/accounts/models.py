@@ -60,9 +60,10 @@ class StatPitchAccount(SQLModel, table=True):
     meet.
     """
 
-    __tablename__: str = "statpitch_account"
+    __tablename__ = "statpitch_account"
 
-    id: int | None = Field(default=None, primary_key=True)
+    # None until the row is saved. Typed as int because every reader has a saved one.
+    id: int = Field(default=None, primary_key=True)
     # Stored lowercased so that Gabriel@x.com and gabriel@x.com cannot become
     # two accounts. Normalisation happens on the way in, at the router, so the
     # unique index is the thing actually enforcing it.
@@ -120,9 +121,10 @@ class StatPitchAccountSession(SQLModel, table=True):
     every request already talks to Postgres.
     """
 
-    __tablename__: str = "statpitch_account_session"
+    __tablename__ = "statpitch_account_session"
 
-    id: int | None = Field(default=None, primary_key=True)
+    # None until the row is saved. Typed as int because every reader has a saved one.
+    id: int = Field(default=None, primary_key=True)
     # Only the SHA-256 of the token is stored, so a database leak does not hand
     # over live sessions. SHA-256 rather than argon2 because the token is 256
     # bits of CSPRNG output — there is nothing to brute-force, and this runs on
@@ -153,7 +155,7 @@ class StatPitchLoginAttempt(SQLModel, table=True):
     cannot lock the admin out of the dashboard, and vice versa.
     """
 
-    __tablename__: str = "statpitch_login_attempt"
+    __tablename__ = "statpitch_login_attempt"
 
     id: int | None = Field(default=None, primary_key=True)
     # The address that was *tried*, which may match no account at all — that is

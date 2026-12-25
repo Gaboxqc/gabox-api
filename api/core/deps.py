@@ -38,7 +38,8 @@ def _not_found(model: type[SQLModel], ident: Any) -> HTTPException:
 
 
 def primary_key_column(model: type[SQLModel]):
-    columns = list(model.__table__.primary_key.columns)
+    # SQLModel adds `__table__` to table models at runtime, so its type omits it.
+    columns = list(model.__table__.primary_key.columns)  # type: ignore[attr-defined]
     if len(columns) != 1:
         raise TypeError(
             f"Expected a single-column primary key; {model.__name__} has {len(columns)}."

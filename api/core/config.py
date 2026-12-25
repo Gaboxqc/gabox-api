@@ -7,6 +7,7 @@ misconfigured deployment fails on boot instead of at the first request.
 
 import os
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -50,7 +51,7 @@ class Settings(BaseSettings):
     # local development. Tests turn it off because their base URL is plain http
     # on a non-localhost host, and httpx correctly withholds Secure cookies.
     session_cookie_secure: bool = True
-    session_cookie_samesite: str = "lax"
+    session_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
     # Absolute ceiling on a session's life, refresh or not.
     session_max_age_seconds: int = 60 * 60 * 12
     # Inactivity cutoff, slid forward on each authenticated request.
@@ -169,7 +170,8 @@ class Settings(BaseSettings):
             raise ValueError(f"statpitch_timezone is not a known IANA zone: {value!r}") from exc
         return value
 
-    @field_validator("session_cookie_samesite")
+    # Before the type is checked, so "Lax" keeps working.
+    @field_validator("session_cookie_samesite", mode="before")
     @classmethod
     def _check_samesite(cls, value: str) -> str:
         allowed = {"lax", "strict", "none"}
@@ -195,7 +197,8 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     try:
-        return Settings()
+        # Required values come from the environment, which mypy cannot see.
+        return Settings()  # type: ignore[call-arg]
     except ValidationError as exc:
         missing = sorted(
             str(error["loc"][0]).upper() for error in exc.errors() if error["type"] == "missing"

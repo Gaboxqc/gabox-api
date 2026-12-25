@@ -32,5 +32,9 @@ jobs:
       - name: Format
         run: uv run --no-sync black --check api tests main.py
 
+      # What to check, and how strictly, is in pyproject.toml.
+      - name: Types
+        run: uv run --no-sync mypy
+
       - name: Test
         run: uv run --no-sync pytest -q

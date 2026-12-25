@@ -483,7 +483,7 @@ class StatPitchFixture(SQLModel, table=True):
     plus a vanished one. `match_date` is an attribute that can change.
     """
 
-    __tablename__: str = "statpitch_fixture"
+    __tablename__ = "statpitch_fixture"
     __table_args__ = (UniqueConstraint("fixture_id", name="uq_statpitch_fixture_id"),)
 
     id: int | None = Field(default=None, primary_key=True)
@@ -747,7 +747,7 @@ class StatPitchSelection(SQLModel, table=True):
     price is still legible — it is just not part of the identity.
     """
 
-    __tablename__: str = "statpitch_selection"
+    __tablename__ = "statpitch_selection"
     __table_args__ = (UniqueConstraint("fixture_id", "selection", name="uq_statpitch_selection"),)
 
     id: int | None = Field(default=None, primary_key=True)
@@ -844,7 +844,7 @@ class StatPitchBetDay(SQLModel, table=True):
     asleep, which is the moment they would otherwise go missing.
     """
 
-    __tablename__: str = "statpitch_bet_day"
+    __tablename__ = "statpitch_bet_day"
     __table_args__ = (UniqueConstraint("match_date", name="uq_statpitch_bet_day_date"),)
 
     id: int | None = Field(default=None, primary_key=True)
@@ -914,7 +914,7 @@ class StatPitchSettledBet(SQLModel, table=True):
     than silently averaged together.
     """
 
-    __tablename__: str = "statpitch_settled_bet"
+    __tablename__ = "statpitch_settled_bet"
     __table_args__ = (
         UniqueConstraint("fixture_id", "basis", name="uq_statpitch_settled_fixture_basis"),
     )

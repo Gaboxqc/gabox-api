@@ -27,7 +27,7 @@ log = logging.getLogger("statpitch.competitions")
 class StatPitchCompetition(SQLModel, table=True):
     """One competition. Permanent, like the club registry."""
 
-    __tablename__: str = "statpitch_competition"
+    __tablename__ = "statpitch_competition"
 
     id: int | None = Field(default=None, primary_key=True)
     # The natural key, and what everything else points at.
@@ -80,9 +80,11 @@ def seed(db: Session) -> int:
 
 def all_competitions(db: Session) -> list[StatPitchCompetition]:
     """Every competition, in a stable order for a filter list."""
-    return db.exec(
-        select(StatPitchCompetition).order_by(col(StatPitchCompetition.competition_id))
-    ).all()
+    return list(
+        db.exec(
+            select(StatPitchCompetition).order_by(col(StatPitchCompetition.competition_id))
+        ).all()
+    )
 
 
 def by_id(db: Session, competition_id: str) -> StatPitchCompetition | None:

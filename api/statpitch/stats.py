@@ -13,7 +13,7 @@ stake-weighted variant can be derived later without rewriting settled history.
 from datetime import date, timedelta
 
 from sqlalchemy import Integer, cast
-from sqlmodel import Session, func, select
+from sqlmodel import Session, col, func, select
 
 from api.core.config import settings
 from api.statpitch.clock import current_window, today_local
@@ -53,7 +53,7 @@ def roi_for(session: Session, basis: str, days: int, today: date | None = None) 
 
     totals = session.exec(
         select(
-            func.count(StatPitchSettledBet.id),
+            func.count(col(StatPitchSettledBet.id)),
             # SQLite has no native boolean, so summing `won` directly is not
             # portable between it and PostgreSQL.
             func.sum(cast(StatPitchSettledBet.won, Integer)),
@@ -96,7 +96,7 @@ def build_stats(session: Session) -> StatsRead:
     ).all()
 
     tomorrow_count = session.exec(
-        select(func.count(StatPitchFixture.id)).where(
+        select(func.count(col(StatPitchFixture.id))).where(
             StatPitchFixture.match_date == window.tomorrow
         )
     ).one()
@@ -106,10 +106,10 @@ def build_stats(session: Session) -> StatsRead:
     # are different strategies and a fixture can easily carry one and not the
     # other.
     rule_bets = session.exec(
-        select(func.count(StatPitchSelection.id))
+        select(func.count(col(StatPitchSelection.id)))
         .join(
             StatPitchFixture,
-            StatPitchSelection.fixture_id == StatPitchFixture.fixture_id,
+            col(StatPitchSelection.fixture_id) == col(StatPitchFixture.fixture_id),
         )
         .where(
             StatPitchFixture.match_date == window.today,

@@ -18,6 +18,7 @@ from api.core.database import SessionDep
 from api.core.deps import PageDep
 from api.core.security import validate_api_key
 from api.statpitch.accounts.deps import CallerTier, CurrentAccount
+from api.statpitch.accounts.models import Tier
 from api.statpitch.bets import build_bets_today, stakeable_competitions
 from api.statpitch.client import StatPitchError, StatPitchRefusal
 from api.statpitch.clock import current_window
@@ -70,7 +71,7 @@ def _window_dates() -> ThreeDayWindow:
     return ThreeDayWindow(yesterday=window.yesterday, today=window.today, tomorrow=window.tomorrow)
 
 
-def _scoped(query, tier: str):
+def _scoped(query, tier: Tier):
     """Restrict a fixture query to the competitions this tier may see.
 
     Applied in SQL rather than filtered afterwards, so a free caller's
@@ -80,7 +81,7 @@ def _scoped(query, tier: str):
     return query.where(col(StatPitchFixture.competition_id).in_(visible_competitions(tier)))
 
 
-def _report_quota(response: Response, db: SessionDep, account, tier: str, day) -> None:
+def _report_quota(response: Response, db: SessionDep, account, tier: Tier, day) -> None:
     """Tell the caller what is left, on every fixture response.
 
     A header rather than a body field: it belongs to the request, not to any one
@@ -91,7 +92,7 @@ def _report_quota(response: Response, db: SessionDep, account, tier: str, day) -
     response.headers[QUOTA_HEADER] = "unlimited" if left is None else str(left)
 
 
-def _require(feature: Feature, tier: str) -> None:
+def _require(feature: Feature, tier: Tier) -> None:
     """Guard a whole endpoint.
 
     Used only where a reduced version would be meaningless: there is no partial
@@ -105,12 +106,10 @@ def _require(feature: Feature, tier: str) -> None:
         )
 
 
-def _fixtures_on(db: SessionDep, day: date, tier: str) -> list[StatPitchFixture]:
-    return db.exec(
-        _scoped(select(StatPitchFixture).where(StatPitchFixture.match_date == day), tier).order_by(
-            StatPitchFixture.commence_time, StatPitchFixture.id
-        )
-    ).all()
+def _fixtures_on(db: SessionDep, day: date, tier: Tier) -> list[StatPitchFixture]:
+    query = _scoped(select(StatPitchFixture).where(StatPitchFixture.match_date == day), tier)
+    ordered = query.order_by(StatPitchFixture.commence_time, StatPitchFixture.id)
+    return list(db.exec(ordered).all())
 
 
 # ==============================================================================
@@ -242,7 +241,7 @@ async def list_fixtures(
     if competition_id:
         query = query.where(StatPitchFixture.competition_id == competition_id)
     if value_bets_only:
-        query = query.where(StatPitchFixture.best_overall_bet.is_not(None))
+        query = query.where(col(StatPitchFixture.best_overall_bet).is_not(None))
 
     total = db.exec(select(func.count()).select_from(query.subquery())).one()
     response.headers["X-Total-Count"] = str(int(total))
@@ -437,7 +436,9 @@ async def value_bets_today(
             .order_by(col(StatPitchSelection.stake_fraction).desc())
         )
     else:
-        pick = StatPitchFixture.best_bet if basis == "1x2" else StatPitchFixture.best_overall_bet
+        pick = col(
+            StatPitchFixture.best_bet if basis == "1x2" else StatPitchFixture.best_overall_bet
+        )
         # The 1X2 series has no stored Kelly of its own — only `best_bet` and
         # its price — so the stake is read from whichever side was picked.
         # Ranking by `kelly_home` regardless would sort a draw pick by a number
@@ -445,12 +446,12 @@ async def value_bets_today(
         # wrong column too the moment a market outside 1X2 can win it.
         rank = (
             case(
-                (StatPitchFixture.best_bet == "home_win", StatPitchFixture.kelly_home),
-                (StatPitchFixture.best_bet == "draw", StatPitchFixture.kelly_draw),
-                (StatPitchFixture.best_bet == "away_win", StatPitchFixture.kelly_away),
+                (col(StatPitchFixture.best_bet) == "home_win", col(StatPitchFixture.kelly_home)),
+                (col(StatPitchFixture.best_bet) == "draw", col(StatPitchFixture.kelly_draw)),
+                (col(StatPitchFixture.best_bet) == "away_win", col(StatPitchFixture.kelly_away)),
             )
             if basis == "1x2"
-            else StatPitchFixture.best_overall_kelly
+            else col(StatPitchFixture.best_overall_kelly)
         )
         query = (
             select(StatPitchFixture)
@@ -551,8 +552,8 @@ async def get_ledger(
 
     return db.exec(
         query.order_by(
-            StatPitchSettledBet.match_date.desc(),
-            StatPitchSettledBet.id.desc(),
+            col(StatPitchSettledBet.match_date).desc(),
+            col(StatPitchSettledBet.id).desc(),
         )
         .offset(page.offset)
         .limit(page.limit)
