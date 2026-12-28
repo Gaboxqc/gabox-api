@@ -436,6 +436,50 @@ class SPMatchdayOdds(BaseModel):
     generated_at: datetime | None = None
 
 
+class SPPerformanceTotals(BaseModel):
+    """How a set of predictions did, next to the bookmakers' closing odds.
+
+    The averages are null when nothing has been scored, never 0.
+    """
+
+    # NaN and infinity are valid to Python's JSON reader but not to a browser.
+    model_config = ConfigDict(extra="ignore", protected_namespaces=(), allow_inf_nan=False)
+
+    matches: int = PydanticField(ge=0)
+    log_loss: float | None
+    brier: float | None
+    matches_with_odds: int = PydanticField(ge=0)
+    market_log_loss: float | None
+    # Model minus market on the same matches, so above 0 the model is worse.
+    gap: float | None
+    # Two standard errors of `gap`.
+    gap_margin: float | None
+    minimum_reached: bool
+
+
+class SPCompetitionTotals(SPPerformanceTotals):
+    competition_id: str
+
+
+class SPModelVersionTotals(SPPerformanceTotals):
+    model_version: str
+
+
+class SPPerformance(BaseModel):
+    """`GET /performance` — the scored predictions, in totals.
+
+    Nothing has a default. A field that stops arriving has to fail here, where
+    the old totals are kept, rather than be published as an empty record.
+    """
+
+    model_config = _IGNORE_EXTRA
+
+    minimum_matches: int = PydanticField(gt=0)
+    total: SPPerformanceTotals
+    by_competition: list[SPCompetitionTotals]
+    by_model_version: list[SPModelVersionTotals]
+
+
 # ==============================================================================
 # SELECTIONS
 # ==============================================================================
@@ -990,6 +1034,45 @@ class StatPitchSettledBet(SQLModel, table=True):
 
 
 # ==============================================================================
+# PREDICTION PERFORMANCE  (a copy, replaced by every sync)
+# ==============================================================================
+
+
+class StatPitchPerformance(SQLModel, table=True):
+    """One line of StatPitch's track record: the total, a competition or a model.
+
+    A copy, kept so the public page works while StatPitch sleeps. The record
+    itself, match by match and with its history, lives in Git beside the model.
+
+    The total is stored like the rest because it cannot be derived from them:
+    margins of error do not add up.
+    """
+
+    __tablename__ = "statpitch_performance"
+    __table_args__ = (UniqueConstraint("scope", "key", name="uq_statpitch_performance_scope_key"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+
+    # "total", "competition" or "model_version", and which one: "all", "ENG.PL",
+    # "statpitch-20261228-d7d320d0". No foreign key to the competitions, so one
+    # StatPitch adds before we do cannot block the whole copy.
+    scope: str = Field(max_length=16)
+    key: str = Field(max_length=80)
+
+    matches: int
+    log_loss: float | None = Field(default=None)
+    brier: float | None = Field(default=None)
+    matches_with_odds: int
+    market_log_loss: float | None = Field(default=None)
+    gap: float | None = Field(default=None)
+    gap_margin: float | None = Field(default=None)
+    minimum_matches: int
+    minimum_reached: bool
+
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+# ==============================================================================
 # READ SCHEMAS
 # ==============================================================================
 
@@ -1307,6 +1390,42 @@ class StatsRead(SQLModel):
     roi: list[BasisRoi]
 
 
+class PerformanceTotalsRead(SQLModel):
+    """Averages are null when nothing has been scored. Lower is better for all
+    of them, and a `gap` above 0 means the model did worse than the market."""
+
+    matches: int
+    log_loss: float | None
+    brier: float | None
+    matches_with_odds: int
+    market_log_loss: float | None
+    gap: float | None
+    gap_margin: float | None
+    minimum_reached: bool
+
+
+class CompetitionPerformanceRead(PerformanceTotalsRead):
+    competition_id: str
+
+
+class ModelPerformanceRead(PerformanceTotalsRead):
+    model_version: str
+
+
+class PerformanceRead(SQLModel):
+    """The public track record. Totals only: no match and no pick is in it.
+
+    `updated_at`, `minimum_matches` and `total` are null together, until the
+    first sync has copied something. That is not the same as 0 matches.
+    """
+
+    updated_at: datetime | None = None
+    minimum_matches: int | None = None
+    total: PerformanceTotalsRead | None = None
+    by_competition: list[CompetitionPerformanceRead] = []
+    by_model_version: list[ModelPerformanceRead] = []
+
+
 class SyncResultRead(SQLModel):
     window: ThreeDayWindow
     fetched: int
@@ -1327,6 +1446,9 @@ class SyncResultRead(SQLModel):
     clubs: int = 0
     missing_crests: int = 0
     match_of_the_day: str | None = None
+    # Scored matches in the copied track record. Null when the copy failed and
+    # the previous one was kept; `warnings` says why.
+    performance_matches: int | None = None
     model_version: str | None
     warnings: list[str] = []
 

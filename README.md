@@ -186,6 +186,7 @@ Each of the three resources above carries per-language content:
 | `GET` | `/statpitch/fixtures/today/best` | Match of the Day — picked once by the day's first sync |
 | `GET` | `/statpitch/fixtures/today/value-bets` | Positive edge, strongest Kelly first |
 | `GET` | `/statpitch/fixtures/{id}` | |
+| `GET` | `/statpitch/performance` | How the predictions did against the closing odds. Public, totals only |
 | `GET` | `/statpitch/stats` | Today's shape plus rolling 7/30-day ROI |
 | `GET` | `/statpitch/ledger` | The permanent track record, paginated |
 

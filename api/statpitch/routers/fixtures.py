@@ -27,6 +27,7 @@ from api.statpitch.leagues import PRICED_LEAGUES
 from api.statpitch.models import (
     BetsTodayRead,
     CompetitionRead,
+    PerformanceRead,
     SettledBetRead,
     StatPitchFixture,
     StatPitchSelection,
@@ -37,6 +38,7 @@ from api.statpitch.models import (
 )
 from api.statpitch.motd import choose as choose_match_of_the_day
 from api.statpitch.motd import fixture_for as match_of_the_day_fixture
+from api.statpitch.performance import build_performance
 from api.statpitch.quota import remaining, unlock, unlocked_ids
 from api.statpitch.serialization import (
     FixtureFreeRead,
@@ -163,6 +165,7 @@ async def sync(db: SessionDep):
         clubs=report.clubs,
         missing_crests=report.missing_crests,
         match_of_the_day=report.match_of_the_day,
+        performance_matches=report.performance_matches,
         model_version=report.model_version,
         warnings=report.warnings,
     )
@@ -501,6 +504,26 @@ async def get_fixture(
 # ==============================================================================
 # PERFORMANCE
 # ==============================================================================
+
+
+@router.get(
+    "/performance",
+    response_model=PerformanceRead,
+    summary="How the predictions did against the closing odds — public totals",
+    description=(
+        "Open to everyone, so the claim can be checked before anyone pays. "
+        "Totals only: single picks and settled bets stay on the Pro routes.\n\n"
+        "Only predictions saved before kickoff count. `gap` is the model minus "
+        "the market on the same matches, so above 0 the model did **worse**, and "
+        "while it is smaller than `gap_margin` it cannot be told apart from "
+        "luck. Until `minimum_reached` is true there are too few matches to "
+        "judge.\n\n"
+        "`total` is null until the first copy exists. That is different from a "
+        "copy with 0 matches, whose averages are null."
+    ),
+)
+async def get_performance(db: SessionDep):
+    return build_performance(db)
 
 
 @router.get(

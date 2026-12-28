@@ -26,6 +26,7 @@ from api.statpitch.models import (
     SPFixturesPage,
     SPHealth,
     SPMatchdayOdds,
+    SPPerformance,
 )
 
 log = logging.getLogger("statpitch.client")
@@ -249,3 +250,15 @@ async def fetch_matchday_odds(
     if competition_id:
         params["competition_id"] = competition_id
     return SPMatchdayOdds.model_validate(await _get_json(client, "/odds/matchday", params=params))
+
+
+async def fetch_performance(client: httpx.AsyncClient) -> SPPerformance:
+    """The scored predictions, in totals.
+
+    An answer we cannot read is raised as `StatPitchError` too, because the
+    caller does the same for every failure: keep the totals it already has.
+    """
+    try:
+        return SPPerformance.model_validate(await _get_json(client, "/performance"))
+    except ValueError as exc:  # not JSON, or not the shape we know
+        raise StatPitchError(f"StatPitch /performance sent an unexpected answer: {exc}") from exc

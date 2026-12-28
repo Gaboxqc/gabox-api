@@ -341,6 +341,7 @@ All under `/statpitch`. `GET` is public; the sync needs `X-API-KEY`.
 | `GET` | `/fixtures/today/value-bets` | Positive edge, strongest stake first |
 | `GET` | `/bets/today` | StatPitch's own pick, with its caveats |
 | `GET` | `/fixtures/{id}` | By numeric primary key |
+| `GET` | `/performance` | Prediction totals against the closing odds. Public |
 | `GET` | `/stats` | Today's shape plus rolling ROI |
 | `GET` | `/ledger` | The permanent record, paginated |
 | `POST` | `/sync` | Locked. The daily pass |
@@ -496,6 +497,33 @@ and both promise a single resource.
 `value_bets_today` counts our Kelly picks; `rule_bets_today` counts StatPitch's
 staked selections. A fixture can easily carry one and not the other.
 
+### `GET /performance`: the public track record
+
+How the **predictions** did, not the bets. No login, totals only. The sync
+copies it from StatPitch into `statpitch_performance`, replacing the whole copy
+each time. The numbers below are made up:
+
+```json
+{
+  "updated_at": "2026-12-28T12:20:11",
+  "minimum_matches": 450,
+  "total": {
+    "matches": 2, "log_loss": 0.804719, "brier": 0.4425,
+    "matches_with_odds": 2, "market_log_loss": 0.827979,
+    "gap": -0.02326, "gap_margin": 0.220543, "minimum_reached": false
+  },
+  "by_competition": [ { "competition_id": "ENG.PL", "matches": 2 } ],
+  "by_model_version": [ { "model_version": "statpitch-…", "matches": 2 } ]
+}
+```
+
+- `gap` is model minus market on the same matches, so **above 0 the model is
+  worse**. While it is smaller than `gap_margin`, it can be luck.
+- `minimum_reached` turns true at 450 matches with closing odds. Before that,
+  say there are too few.
+- With 0 matches the averages are null. `total: null` means nothing has been
+  copied yet, which is a different message.
+
 ### Three series, never averaged
 
 `roi` always has exactly three entries, and they measure **different
@@ -551,7 +579,8 @@ draw is not a confident match.
 that matters:
 
 ```
-fetch fixtures -> price them -> settle finished ones -> bank the ledger -> prune
+fetch fixtures -> copy performance -> price them -> settle finished ones
+-> bank the ledger -> prune
 ```
 
 Banking before pruning is what keeps a result from being lost to retention.
@@ -572,6 +601,7 @@ re-priced, so a settled bet cannot be silently rewritten.
   "settled": 3,
   "ledgered": 4,
   "pruned": 2,
+  "performance_matches": 2,
   "model_version": "goals-20260813-bb07c99e",
   "warnings": []
 }
@@ -693,8 +723,6 @@ a quiet day, and returning an empty window would hide that.
 
 ### Migrations
 
-`alembic upgrade head` from an **empty** database does not work in this repo,
-and did not before this feature: revision `9c1ad9f14faf` is an empty stamp, and
-the original schema was created by `create_all()` out of band. The StatPitch
-migration guards its table drop so it runs against both a deployed database and
-a fresh one, but the chain as a whole is still not reproducible from scratch.
+Run `alembic upgrade head` by hand, and **before** merging code that needs the
+change: Vercel puts a merge live at once. The chain also builds an empty
+database from scratch, which `tests/test_migrations.py` checks.

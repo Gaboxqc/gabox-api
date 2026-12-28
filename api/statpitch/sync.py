@@ -2,8 +2,8 @@
 
 One pass does the whole job, in an order that matters:
 
-    fetch fixtures and prices -> store them -> settle finished ones
-    -> bank the ledger -> prune
+    fetch everything -> copy the performance totals -> store fixtures and prices
+    -> settle finished ones -> bank the ledger -> prune
 
 Settling and banking come before pruning so a result is never lost to the
 three-day retention. Everything is idempotent and keyed on `fixture_id`, so
@@ -18,13 +18,13 @@ has no results endpoint — its own ledger carries `result: null` — so without
 external source nothing settles and there is no ROI at all. Nothing in this
 module needs an API key any more.
 
-Four upstream calls make one pass, in one client, because the free instance
+Five upstream calls make one pass, in one client, because the free instance
 sleeps after fifteen minutes and the cold start is worth paying once:
 `/fixtures/upcoming` for predictions, `/card/upcoming` for every priced and
 graded selection, `/bets/today` for the daily pick and the caveats that qualify
-it, and `/odds/matchday` per window day — the only place `kickoff_utc` is
-published, and therefore the only source of the real instant every local-day
-bucket is computed from.
+it, `/performance` for the public track record, and `/odds/matchday` per window
+day — the only place `kickoff_utc` is published, and therefore the only source
+of the real instant every local-day bucket is computed from.
 
 There is no in-process scheduler: the app runs serverless, where background
 threads do not survive between requests. The rollover is driven externally by
@@ -35,6 +35,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 
+from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session, col, select
 
 from api.core.config import settings
@@ -46,6 +47,7 @@ from api.statpitch.client import (
     fetch_fixture_window,
     fetch_health,
     fetch_matchday_odds,
+    fetch_performance,
 )
 from api.statpitch.clock import Window, current_window, to_local_date
 from api.statpitch.leagues import PRICED_LEAGUES
@@ -58,6 +60,7 @@ from api.statpitch.models import (
     StatPitchSelection,
 )
 from api.statpitch.motd import ensure as ensure_match_of_the_day
+from api.statpitch.performance import store as store_performance
 from api.statpitch.pricing import apply_pricing, market_for
 from api.statpitch.scores_service import fetch_scores
 from api.statpitch.selections import translate
@@ -90,6 +93,8 @@ class SyncReport:
     # Sides rendering without a crest. Non-fatal — the UI falls back to a
     # monogram — but a jump here means the registry needs a backfill run.
     missing_crests: int = 0
+    # Scored matches in the copied track record, or None if the copy failed.
+    performance_matches: int | None = None
     model_version: str | None = None
     warnings: list[str] = field(default_factory=list)
 
@@ -550,6 +555,25 @@ async def run_sync(session: Session) -> SyncReport:
             for priced_fixture in matchday.fixtures:
                 if priced_fixture.kickoff_utc is not None:
                     kickoffs[priced_fixture.fixture_id] = priced_fixture.kickoff_utc
+
+        # The one call the rest of the sync does not depend on, so a failure
+        # costs a warning and yesterday's totals stay.
+        try:
+            performance = await fetch_performance(client)
+        except StatPitchError as exc:
+            performance = None
+            report.warnings.append(f"Kept the previous performance totals: {exc}")
+
+    # Stored before anything else, so no later step can cost it.
+    if performance is not None:
+        try:
+            report.performance_matches = store_performance(session, performance)
+        except SQLAlchemyError as exc:
+            session.rollback()
+            log.exception("Could not store the performance totals")
+            report.warnings.append(
+                f"Kept the previous performance totals: storing failed ({type(exc).__name__})."
+            )
 
     report.fetched = len(fetched.fixtures)
     report.model_version = fetched.model_version
