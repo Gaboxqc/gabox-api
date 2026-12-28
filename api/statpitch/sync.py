@@ -636,7 +636,18 @@ async def run_sync(session: Session) -> SyncReport:
     # After the upsert, so the pick refers to a fixture that is actually stored.
     # Idempotent: the second sync of the day must not move it because a price
     # moved.
-    todays = [row for row in rows if row.match_date == window.today]
+    #
+    # Read back rather than taken from `rows`. A fixture cached by an earlier
+    # sync is updated in place, so its entry in `rows` never joins the session
+    # and its clubs cannot be loaded.
+    todays = list(
+        session.exec(
+            select(StatPitchFixture).where(
+                col(StatPitchFixture.fixture_id).in_([row.fixture_id for row in rows]),
+                StatPitchFixture.match_date == window.today,
+            )
+        ).all()
+    )
     pick = ensure_match_of_the_day(session, window.today, todays)
     report.match_of_the_day = None if pick is None else f"{pick.home_team} vs {pick.away_team}"
 
