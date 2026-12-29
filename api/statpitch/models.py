@@ -116,6 +116,9 @@ class SPFixture(BaseModel):
     # `StatPitchFixture.commence_time` for the instant we actually schedule on.
     kickoff: str | None = None
     date_confirmed: bool = False
+    # The real instant, for cup matches only. Leagues get theirs from
+    # `/odds/matchday`, which lists no match without a price.
+    kickoff_utc: datetime | None = None
     home_team: str
     away_team: str
     neutral_venue: bool = False
@@ -124,6 +127,14 @@ class SPFixture(BaseModel):
     prediction_source: str | None = None
     prediction_model_version: str | None = None
     explanation: dict[str, Any] | None = None
+
+    @field_validator("kickoff_utc")
+    @classmethod
+    def _as_utc(cls, value: datetime | None) -> datetime | None:
+        """UTC by its own name, also if the offset is ever left out."""
+        if value is not None and value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value
 
 
 class SPRefusal(BaseModel):

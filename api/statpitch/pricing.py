@@ -35,6 +35,7 @@ anything at the moment.
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from api.statpitch.leagues import PRICED_LEAGUES
 from api.statpitch.models import StatPitchFixture
 
 # Full Kelly is too aggressive to run in practice. Quarter Kelly picks the same
@@ -126,7 +127,11 @@ def apply_pricing(fixture: StatPitchFixture) -> None:
     `best_overall_bet` the best across every market — they are different
     strategies, and collapsing them into a single number would hide which one
     is actually earning.
+
+    A cup gets its prices and EV, but never a stake or a pick: our numbers have
+    not been tested against cup odds yet, so an edge there means nothing.
     """
+    stakeable = fixture.competition_id in PRICED_LEAGUES
     candidates: dict[str, tuple[float, float, float, float]] = {}
 
     for market in MARKETS:
@@ -139,7 +144,7 @@ def apply_pricing(fixture: StatPitchFixture) -> None:
             continue
 
         value = expected_value(probability, odds)
-        stake = fractional_kelly(probability, odds)
+        stake = fractional_kelly(probability, odds) if stakeable else None
         setattr(fixture, market.ev_field, value)
         setattr(fixture, market.kelly_field, stake)
 

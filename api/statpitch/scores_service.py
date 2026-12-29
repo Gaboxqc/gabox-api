@@ -9,6 +9,9 @@ source.
 It records **goal counts**, not just who won. Settling `over_2_5` or `btts_yes`
 needs the scoreline, and a 1X2 outcome alone throws it away.
 
+**Goals after 90 minutes, added time included.** Every price and prediction here
+is about 90 minutes, while ESPN's score of a cup match includes extra time.
+
 Why ESPN rather than The Odds API, which this used to call:
 
 - **It needs no key and bills nothing.** The Odds API's 500-request monthly
@@ -29,6 +32,7 @@ results up.
 """
 
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
@@ -54,6 +58,12 @@ _EVENT_LIMIT = 500
 # The extra day is the time zone: a fixture's age is counted in local days, which
 # run behind the UTC days used here.
 _DEFAULT_DAYS_BACK = 15
+
+# A match that went past 90 minutes. Its score needs `_after_90`.
+_WENT_ON = ("STATUS_FINAL_AET", "STATUS_FINAL_PEN")
+
+# "90'+3'" is added time and counts; the first minute of extra time is "91'".
+_MINUTE = re.compile(r"^(\d{1,3})'")
 
 
 @dataclass
@@ -114,6 +124,46 @@ def _parse_score(raw: object) -> int | None:
         return None
 
 
+def _after_90(competition: dict, sides: dict[str, dict]) -> tuple[int, int] | None:
+    """Goals after 90 minutes, or None when the reply doesn't prove them.
+
+    Two checks, because one missing goal would settle a bet wrongly: the goals
+    must add up to the final score, and the tie must have been level after 90
+    minutes, or there would have been no extra time. The ML API scores cup
+    matches in the same way (`statpitch/data/espn.py`).
+    """
+    names = ("home", "away")
+    try:
+        final = [int(sides[name]["score"]) for name in names]
+        side_of = {sides[name]["team"]["id"]: index for index, name in enumerate(names)}
+        total, after_90 = [0, 0], [0, 0]
+        for detail in competition["details"]:
+            if not detail["scoringPlay"] or detail["shootout"]:
+                continue
+            minute = _MINUTE.match(detail["clock"]["displayValue"])
+            if minute is None:
+                return None
+            side = side_of[detail["team"]["id"]]
+            total[side] += 1
+            after_90[side] += int(minute[1]) <= 90
+        # A second leg is level on aggregate, any other match on the night.
+        tie = [
+            int(
+                final[index]
+                if sides[name].get("aggregateScore") is None
+                else sides[name]["aggregateScore"]
+            )
+            for index, name in enumerate(names)
+        ]
+    except (KeyError, TypeError, ValueError):
+        return None
+
+    lead = [tie[index] - (final[index] - after_90[index]) for index in (0, 1)]
+    if total != final or lead[0] != lead[1]:
+        return None
+    return after_90[0], after_90[1]
+
+
 def _build_score(event: dict, competition_id: str) -> MatchScore | None:
     """One scoreboard event, or None if it is not usable.
 
@@ -148,15 +198,27 @@ def _build_score(event: dict, competition_id: str) -> MatchScore | None:
         commence_time = commence_time.replace(tzinfo=UTC)
 
     status = (competition.get("status") or {}).get("type") or {}
+    completed = bool(status.get("completed", False))
+    home_score = _parse_score(sides["home"].get("score"))
+    away_score = _parse_score(sides["away"].get("score"))
+
+    if status.get("name") in _WENT_ON:
+        after_90 = _after_90(competition, sides)
+        if after_90 is None:
+            # Unsettled is repairable by a later run. A wrong result is not.
+            log.warning("%s vs %s: no provable score after 90 minutes", home_team, away_team)
+            completed = False
+        else:
+            home_score, away_score = after_90
 
     return MatchScore(
         competition_id=competition_id,
         home_team=home_team,
         away_team=away_team,
         commence_time=commence_time.astimezone(UTC),
-        completed=bool(status.get("completed", False)),
-        home_score=_parse_score(sides["home"].get("score")),
-        away_score=_parse_score(sides["away"].get("score")),
+        completed=completed,
+        home_score=home_score,
+        away_score=away_score,
     )
 
 
@@ -196,7 +258,9 @@ async def fetch_scores(
                         params={"dates": month, "limit": _EVENT_LIMIT},
                     )
                     response.raise_for_status()
-                    payload = response.json()
+                    events = response.json()["events"]
+                    if not isinstance(events, list):
+                        raise TypeError("its list of matches is not a list")
                     result.requests_used += 1
                 except Exception as exc:
                     result.warnings.append(
@@ -204,8 +268,15 @@ async def fetch_scores(
                     )
                     continue
 
-                for event in payload.get("events") or []:
-                    score = _build_score(event, competition_id)
+                for event in events:
+                    try:
+                        score = _build_score(event, competition_id)
+                    except (AttributeError, KeyError, TypeError) as exc:
+                        # One odd match must not stop the others from settling.
+                        result.warnings.append(
+                            f"Skipped an unreadable {competition_id} match ({month}): {exc!r}"
+                        )
+                        continue
                     if score is not None and start <= score.commence_time.date() <= end:
                         result.scores.append(score)
 

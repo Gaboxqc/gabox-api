@@ -130,3 +130,18 @@ class TestReadings:
     def test_high_confidence_on_a_strong_favourite(self, make_fixture):
         fixture = make_fixture(home_win_prob=0.75, draw_prob=0.15, away_win_prob=0.10)
         assert is_high_confidence(fixture)
+
+
+@pytest.mark.parametrize("competition_id", ["UEFA.UCL", "UEFA.UEL", "GER.DFB_POKAL"])
+def test_a_cup_shows_prices_but_never_a_stake_or_a_pick(make_fixture, competition_id):
+    """The same generous price earns a pick in a league, where it was measured."""
+    prices = {"odds_home": 2.2, "odds_draw": 3.4, "odds_away": 3.6}
+    league, cup = make_fixture(**prices), make_fixture(competition_id=competition_id, **prices)
+    apply_pricing(league)
+    apply_pricing(cup)
+
+    assert league.best_bet == "home_win"
+    assert league.kelly_home is not None
+    assert (cup.odds_home, cup.ev_home) == (2.2, league.ev_home)
+    assert (cup.best_bet, cup.best_overall_bet, cup.best_overall_kelly) == (None, None, None)
+    assert {cup.kelly_home, cup.kelly_draw, cup.kelly_away} == {None}

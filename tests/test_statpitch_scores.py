@@ -6,6 +6,7 @@ It deliberately holds three finished matches and one scheduled one, because the
 difference between them is the sharpest edge in this module.
 """
 
+import copy
 import json
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -232,3 +233,63 @@ class TestFetching:
 
         assert result.scores
         assert any("202609" in w for w in result.warnings)
+
+
+CUPS = json.loads((FIXTURES / "espn_cups.json").read_text(encoding="utf-8"))
+
+
+class TestScoresAreAfter90Minutes:
+    """Real cup matches that went on. ESPN's score then includes extra time."""
+
+    @pytest.mark.parametrize(
+        ("name", "score"),
+        [
+            # Leverkusen 4-5 Leipzig after extra time.
+            ("extra_time", (3, 3)),
+            # Inter 4-3 Barcelona after extra time, level in the 90th + 3 minute.
+            ("second_leg_extra_time", (3, 3)),
+            ("final_on_penalties", (1, 1)),
+        ],
+    )
+    def test_extra_time_does_not_count(self, name, score):
+        result = _build_score(CUPS[name], "UEFA.UCL")
+
+        assert result.completed
+        assert (result.home_score, result.away_score) == score
+        assert result.actual_result == "draw"
+
+    def test_a_score_that_cannot_be_proven_settles_nothing(self):
+        """A missing goal would otherwise settle a bet wrongly, and for good."""
+        for damage in (
+            lambda match: match["details"].pop(0),
+            lambda match: match["details"][0]["clock"].update(displayValue=""),
+            lambda match: match["details"][-1]["clock"].update(displayValue="80'"),
+            lambda match: match.pop("details"),
+            lambda match: match["competitors"][0].update(score=None),
+        ):
+            event = copy.deepcopy(CUPS["extra_time"])
+            damage(event["competitions"][0])
+            result = _build_score(event, "GER.DFB_POKAL")
+
+            assert not result.completed
+            assert result.actual_result is None
+
+
+@pytest.mark.parametrize("body", [[], {}, {"events": {}}, {"events": None}, "<html>"])
+@pytest.mark.anyio
+async def test_a_reply_that_is_not_a_scoreboard_is_a_warning(monkeypatch, body):
+    _mock_espn(monkeypatch, lambda request: httpx.Response(200, json=body))
+    result = await fetch_scores({"ENG.PL"}, days_back=3, today=TODAY)
+
+    assert result.scores == []
+    assert len(result.warnings) == 1
+
+
+@pytest.mark.anyio
+async def test_one_odd_match_does_not_stop_the_others(monkeypatch):
+    events = [None, "match", {"competitions": [{"competitors": [None]}]}, *_events()]
+    _mock_espn(monkeypatch, lambda request: httpx.Response(200, json={"events": events}))
+    result = await fetch_scores({"ENG.PL"}, days_back=3, today=TODAY)
+
+    assert sum(score.completed for score in result.scores) == 3
+    assert len(result.warnings) == 3

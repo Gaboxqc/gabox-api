@@ -9,10 +9,10 @@ from datetime import UTC, date, datetime, timedelta
 
 import httpx
 import pytest
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from api.statpitch.competitions import seed as seed_competitions
-from api.statpitch.models import StatPitchSelection, StatPitchSettledBet
+from api.statpitch.models import StatPitchFixture, StatPitchSelection, StatPitchSettledBet
 from api.statpitch.scores_service import MatchScore, ScoresFetch
 
 SATURDAY = date(2026, 12, 26)
@@ -510,3 +510,25 @@ def test_a_visitor_never_receives_a_pick(
     # The records it could have leaked from are there, and still closed.
     assert client.get("/statpitch/ledger").status_code == 402
     assert client.get("/statpitch/stats").status_code == 402
+
+
+# ── Cups ─────────────────────────────────────────────────────────────────────
+
+
+def test_a_cup_match_is_stored_with_the_kickoff_from_its_own_list(statpitch, sync_on, engine):
+    """No price means no row on `/odds/matchday`, which is where leagues get it."""
+    match = _fixture("Aston Villa FC", "Borussia Dortmund", SATURDAY, 0.5)
+    match["fixture_id"] = "UEFA.UCL|2026-2027|league_phase|Aston Villa|Borussia Dortmund"
+    match["competition_id"] = "UEFA.UCL"
+    match["kickoff_utc"] = "2026-12-26T20:00:00+00:00"
+    statpitch.fixtures = [match, _fixture("Hull City", "Liverpool", SATURDAY, 0.15)]
+    report = sync_on(SATURDAY)
+
+    assert report["stored"] == 2
+    with Session(engine) as db:
+        rows = {row.competition_id: row for row in db.exec(select(StatPitchFixture))}
+    assert rows["UEFA.UCL"].commence_time.replace(tzinfo=UTC) == datetime(
+        2026, 12, 26, 20, tzinfo=UTC
+    )
+    assert rows["UEFA.UCL"].match_date == SATURDAY
+    assert rows["ENG.PL"].commence_time is None
