@@ -5,6 +5,7 @@ returned "ENG.PL" and no readable name at all. These tests are about that string
 now meaning something, and meaning it in one place.
 """
 
+import pytest
 from sqlmodel import Session, select
 
 from api.statpitch.competitions import StatPitchCompetition, all_competitions, by_id, seed
@@ -263,14 +264,28 @@ class TestTheThreeFlags:
     price, at which point every pair of them came apart.
     """
 
-    def test_a_cup_is_none_of_the_three(self, client, engine):
+    @pytest.mark.parametrize(
+        ("cup", "priced"),
+        [
+            ("UEFA.UCL", True),
+            ("UEFA.UEL", True),
+            ("GER.DFB_POKAL", True),
+            ("ENG.FA_CUP", False),
+            ("ESP.COPA_DEL_REY", False),
+            ("ITA.COPPA_ITALIA", False),
+            ("FRA.COUPE_DE_FRANCE", False),
+        ],
+    )
+    def test_three_cups_are_priced_and_no_cup_is_stakeable_or_free(
+        self, client, engine, cup, priced
+    ):
         with Session(engine) as db:
             seed(db)
 
         rows = {r["competition_id"]: r for r in client.get("/statpitch/competitions").json()}
-        cup = rows["UEFA.UCL"]
+        row = rows[cup]
 
-        assert (cup["free_tier"], cup["priced"], cup["stakeable"]) == (False, False, False)
+        assert (row["free_tier"], row["priced"], row["stakeable"]) == (False, priced, False)
 
     def test_a_core_league_is_all_three(self, client, engine):
         with Session(engine) as db:
@@ -316,7 +331,7 @@ class TestTheThreeFlags:
         rows = client.get("/statpitch/competitions").json()
 
         assert len(rows) == 15
-        assert sum(1 for r in rows if r["priced"]) == 8
+        assert sum(1 for r in rows if r["priced"]) == 11
         assert sum(1 for r in rows if r["stakeable"]) == 6
         assert sum(1 for r in rows if r["free_tier"]) == 5
 

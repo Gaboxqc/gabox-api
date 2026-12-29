@@ -5,7 +5,7 @@ StatPitch keyed by `fixture_id`, so nothing has to be looked up for them — but
 final scores and club crests both come from ESPN, and both are addressed by the
 same league slug. One mapping, two consumers.
 
-**Four sets, and they are not interchangeable.** They were, once. Until the
+**Five sets, and they are not interchangeable.** They were, once. Until the
 Primeira Liga, Eredivisie and Süper Lig arrived, "everything served", "what has
 a price", "what can produce a bet" and "what a free account sees" all named the
 same five leagues, and this file held a single constant with a comment claiming
@@ -14,6 +14,7 @@ silently gains a league nobody decided to give away:
 
     ALL_COMPETITIONS   15   everything StatPitch serves
     PRICED_LEAGUES      8   `odds_coverage: true` — has a market
+    EXPERIMENTAL_CUPS   3   has a market, but only ever an Experimental pick
     STAKEABLE_LEAGUES   6   measured to earn, so a bet is possible
     FREE_TIER_LEAGUES   5   a promise on the pricing page
 
@@ -35,6 +36,12 @@ PRICED_LEAGUES: frozenset[str] = frozenset(
         "TUR.SUPERLIG",
     }
 )
+
+# Cups with a market whose picks StatPitch settles on closing prices of its own.
+# They are `priced` to a client. They are kept out of `PRICED_LEAGUES` because
+# that set also lets our own model stake (`pricing.apply_pricing`), and a cup
+# must never have a stake.
+EXPERIMENTAL_CUPS: frozenset[str] = frozenset({"UEFA.UCL", "UEFA.UEL", "GER.DFB_POKAL"})
 
 # Where the selection rule has been *measured* to earn. A priced league is not
 # automatically a bettable one: the Eredivisie's own CLV estimate is negative

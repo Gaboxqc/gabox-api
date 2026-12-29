@@ -1403,7 +1403,7 @@ class CompetitionRead(SQLModel):
     # Whether the free tier can see it, so the seven cups can be shown as an
     # upgrade rather than discovered by getting an empty list back.
     free_tier: bool = False
-    # Whether StatPitch publishes a market for it at all. False for every cup.
+    # Whether StatPitch publishes a market for it at all. True for three cups.
     priced: bool = False
     # Whether the selection rule is measured to earn here, and therefore
     # whether this competition can ever produce a bet.
@@ -1412,8 +1412,8 @@ class CompetitionRead(SQLModel):
     # Nothing else can: an empty slate returns the same reason code whether a
     # competition sits outside the rule's scope or simply had a quiet day, so a
     # frontend inferring scope from absence will tell users the product is
-    # broken. The Eredivisie and Primeira Liga are `priced` and not
-    # `stakeable` — fully served, and never bettable.
+    # broken. The Eredivisie, the Primeira Liga and three cups are `priced` and
+    # not `stakeable` — fully served, and a pick there never has a stake.
     stakeable: bool = False
 
 
