@@ -18,7 +18,17 @@ from api.statpitch.scores_service import MatchScore, ScoresFetch
 SATURDAY = date(2026, 12, 26)
 SUNDAY = SATURDAY + timedelta(days=1)
 
-#: What StatPitch's `/performance` sent on 28 December 2026.
+NO_PICKS = {
+    "picks": 0,
+    "settled": 0,
+    "average_gain": None,
+    "gain_margin": None,
+    "profit_units": None,
+    "average_return": None,
+    "minimum_reached": False,
+}
+
+#: What StatPitch's `/performance` sent on 29 December 2026.
 NOTHING_SCORED = {
     "filters": {"competition_id": None, "model_version": None},
     "minimum_matches": 450,
@@ -34,6 +44,12 @@ NOTHING_SCORED = {
     },
     "by_competition": [],
     "by_model_version": [],
+    "picks": {
+        "minimum_picks": 1000,
+        "proven": NO_PICKS,
+        "experimental": NO_PICKS,
+        "by_competition": [],
+    },
     "model_version": "elo-poisson-2.0.0.dev0",
     "schema_version": 1,
 }
@@ -64,6 +80,7 @@ class FakeStatPitch:
     def __init__(self) -> None:
         self.fixtures: list[dict] = []
         self.performance = httpx.Response(200, json=NOTHING_SCORED)
+        self.card: dict = {}
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if request.url.path == "/health":
@@ -74,8 +91,10 @@ class FakeStatPitch:
             return httpx.Response(
                 200, json={"fixtures": found, "count": len(found), "total": len(found)}
             )
+        if request.url.path == "/card/upcoming":
+            return httpx.Response(200, json=self.card)
         # No prices and no picks: a well-formed, empty answer.
-        if request.url.path in ("/card/upcoming", "/bets/today", "/odds/matchday"):
+        if request.url.path in ("/bets/today", "/odds/matchday"):
             return httpx.Response(200, json={})
         if request.url.path == "/performance":
             return self.performance
@@ -154,6 +173,100 @@ def test_the_first_sync_of_a_day_still_settles_results(statpitch, sync_on, monke
     assert sync_on(SUNDAY)["settled"] == 1
 
 
+# ── The pick labels ──────────────────────────────────────────────────────────
+
+
+def _priced(fixture: dict, selection: str, **overrides) -> dict:
+    """A row of `/card/upcoming`, as StatPitch has sent it since 29 December."""
+    return {
+        "fixture_id": fixture["fixture_id"],
+        "competition_id": fixture["competition_id"],
+        "selection": selection,
+        "market_family": "1x2",
+        "odds": 2.5,
+        "reference_odds": 2.4,
+        "p_used": 0.41,
+        "rule_edge": 0.02,
+        "rule_qualified": True,
+        "grade": "B",
+        "stake_fraction": 0.0,
+        "evidence": None,
+        "shown": False,
+        "pricing": "market",
+        **overrides,
+    }
+
+
+def test_the_labels_travel_from_statpitch_to_the_settled_bets(
+    statpitch, sync_on, client, auth, monkeypatch
+):
+    hull = _fixture("Hull City", "Liverpool", SATURDAY, 0.15)
+    palace = _fixture("Crystal Palace", "Arsenal", SATURDAY, 0.14)
+    statpitch.fixtures = [hull, palace]
+    proven = _priced(hull, "1x2_home", evidence="proven", shown=True, stake_fraction=0.002)
+    # A stake that StatPitch must never send. It may not get past the sync.
+    experimental = _priced(
+        palace, "1x2_draw", evidence="experimental", shown=True, stake_fraction=0.01
+    )
+    hidden = _priced(palace, "1x2_away", evidence="experimental", grade="F")
+    statpitch.card = {
+        "bets": [proven, experimental],
+        "assessments": [proven, experimental, hidden, _priced(hull, "1x2_draw")],
+    }
+
+    assert sync_on(SATURDAY)["rule_bets"] == 1
+
+    today = client.get("/statpitch/bets/today", headers=auth).json()
+    assert [(p["home_team"], p["evidence"]) for p in today["bets"]] == [("Hull City", "proven")]
+    (pick,) = today["experimental"]
+    assert (pick["home_team"], pick["evidence"], pick["stake_fraction"]) == (
+        "Crystal Palace",
+        "experimental",
+        0,
+    )
+    assert client.get("/statpitch/stats", headers=auth).json()["rule_bets_today"] == 1
+
+    async def _results(competitions):
+        return ScoresFetch(
+            scores=[
+                MatchScore(
+                    competition_id="ENG.PL",
+                    home_team=match["home_team"],
+                    away_team=match["away_team"],
+                    commence_time=datetime(2026, 12, 26, 15, tzinfo=UTC),
+                    completed=True,
+                    home_score=1,
+                    away_score=1,
+                )
+                for match in (hull, palace)
+            ]
+        )
+
+    monkeypatch.setattr("api.statpitch.sync.fetch_scores", _results)
+    sync_on(SUNDAY)
+
+    def _settled(basis: str) -> list[tuple]:
+        rows = client.get(f"/statpitch/ledger?basis={basis}", headers=auth).json()
+        return [(row["home_team"], row["selection"], row["pnl_units"]) for row in rows]
+
+    assert _settled("rule") == [("Hull City", "home_win", -1.0)]
+    assert _settled("experimental") == [("Crystal Palace", "draw", 1.5)]
+
+
+def test_a_pick_that_stops_qualifying_loses_its_label(statpitch, sync_on, client, auth):
+    match = _fixture("Hull City", "Liverpool", SATURDAY, 0.15)
+    statpitch.fixtures = [match]
+    pick = _priced(match, "1x2_home", evidence="experimental", shown=True)
+    statpitch.card = {"bets": [pick], "assessments": [pick]}
+    sync_on(SATURDAY)
+    assert client.get("/statpitch/bets/today", headers=auth).json()["experimental"]
+
+    statpitch.card = {"bets": [], "assessments": [_priced(match, "1x2_home")]}
+    sync_on(SATURDAY)
+
+    assert client.get("/statpitch/bets/today", headers=auth).json()["experimental"] == []
+
+
 # ── The performance totals ───────────────────────────────────────────────────
 
 #: Two matches scored by hand, as in StatPitch's own tests.
@@ -177,6 +290,18 @@ ONE_SCORED = {
     "gap_margin": None,
     "minimum_reached": False,
 }
+PROVEN_PICKS = {
+    "picks": 4,
+    "settled": 3,
+    "average_gain": 0.0061,
+    "gain_margin": 0.0123,
+    "profit_units": -0.42,
+    "average_return": -0.14,
+    "minimum_reached": False,
+}
+EXPERIMENTAL_PICKS = {**NO_PICKS, "picks": 1}
+#: The two labels as the public page should receive them.
+PICKS = {"minimum_picks": 1000, "proven": PROVEN_PICKS, "experimental": EXPERIMENTAL_PICKS}
 PERFORMANCE = {
     **NOTHING_SCORED,
     "total": TWO_SCORED,
@@ -185,6 +310,10 @@ PERFORMANCE = {
         {"competition_id": "ITA.SERIEA", **ONE_SCORED},
     ],
     "by_model_version": [{"model_version": "statpitch-20261228-d7d320d0", **TWO_SCORED}],
+    "picks": {
+        **PICKS,
+        "by_competition": [{"competition_id": "ENG.PL", "evidence": "proven", **PROVEN_PICKS}],
+    },
 }
 
 
@@ -207,6 +336,7 @@ def test_nothing_copied_yet_is_not_zero_matches(public):
         "total": None,
         "by_competition": [],
         "by_model_version": [],
+        "picks": None,
     }
 
 
@@ -228,8 +358,12 @@ def test_the_totals_are_copied_exactly(statpitch, sync_on, public):
     body = public()
     assert body.pop("updated_at") is not None
     assert body == {
-        name: PERFORMANCE[name]
-        for name in ("minimum_matches", "total", "by_competition", "by_model_version")
+        **{
+            name: PERFORMANCE[name]
+            for name in ("minimum_matches", "total", "by_competition", "by_model_version")
+        },
+        # Side by side, with nothing that adds the two together.
+        "picks": PICKS,
     }
 
 
@@ -243,6 +377,7 @@ def test_a_second_sync_replaces_the_first(statpitch, sync_on, public):
             **PERFORMANCE,
             "total": ONE_SCORED,
             "by_competition": PERFORMANCE["by_competition"][:1],
+            "picks": NOTHING_SCORED["picks"],
         },
     )
 
@@ -251,6 +386,7 @@ def test_a_second_sync_replaces_the_first(statpitch, sync_on, public):
     body = public()
     assert body["total"] == ONE_SCORED
     assert [c["competition_id"] for c in body["by_competition"]] == ["ENG.PL"]
+    assert body["picks"]["proven"] == NO_PICKS
 
 
 @pytest.mark.parametrize(
@@ -263,12 +399,23 @@ def test_a_second_sync_replaces_the_first(statpitch, sync_on, public):
         httpx.Response(200, json=[]),
         httpx.Response(200, json={**PERFORMANCE, "total": {"matches": 2}}),
         httpx.Response(200, text='{"minimum_matches": 450, "total": {"log_loss": NaN}}'),
+        httpx.Response(200, json={**PERFORMANCE, "picks": None}),
         # The same competition twice, which the table refuses.
         httpx.Response(
             200, json={**PERFORMANCE, "by_competition": PERFORMANCE["by_competition"][:1] * 2}
         ),
     ],
-    ids=["missing", "unreadable", "html", "empty", "list", "partial", "nan", "duplicate"],
+    ids=[
+        "missing",
+        "unreadable",
+        "html",
+        "empty",
+        "list",
+        "partial",
+        "nan",
+        "no picks",
+        "duplicate",
+    ],
 )
 def test_a_failed_copy_keeps_the_old_totals_and_the_rest_of_the_sync(
     statpitch, sync_on, public, broken, monkeypatch
@@ -352,7 +499,10 @@ def test_a_visitor_never_receives_a_pick(
         "total",
         "by_competition",
         "by_model_version",
+        "picks",
     }
+    assert set(body["picks"]) == set(PICKS)
+    assert set(body["picks"]["proven"]) == set(PROVEN_PICKS)
     assert set(body["total"]) == set(TWO_SCORED)
     assert all(set(c) == {"competition_id", *TWO_SCORED} for c in body["by_competition"])
     assert all(set(m) == {"model_version", *TWO_SCORED} for m in body["by_model_version"])

@@ -14,7 +14,7 @@ from api.statpitch.clock import to_local_date, today_local
 from api.statpitch.models import SPSelection, StatPitchSelection, StatPitchSettledBet
 from api.statpitch.settlement import (
     _rule_ledger_row,
-    _rule_selection,
+    _rule_selections,
     bank_ledger,
 )
 from api.statpitch.sync import _attach_kickoff, _attach_odds, _is_bettable
@@ -153,10 +153,36 @@ class TestRuleSelection:
         add()
 
         with Session(engine) as db:
-            chosen = _rule_selection(db, fixture)
+            ((basis, chosen),) = _rule_selections(db, fixture)
 
-        assert chosen is not None
+        assert basis == "rule"
         assert chosen.our_selection == "home_win"
+
+    def test_an_experimental_pick_that_was_shown_is_its_own_series(self, engine, persisted):
+        fixture, add = persisted
+        add(stake_fraction=0.0, evidence="experimental", shown=True)
+
+        with Session(engine) as db:
+            ((basis, chosen),) = _rule_selections(db, fixture)
+
+        assert basis == "experimental"
+        assert chosen.our_selection == "home_win"
+
+    @pytest.mark.parametrize(
+        "row",
+        [
+            {"evidence": "experimental", "shown": False},
+            {"evidence": "experimental", "shown": None},
+            {"evidence": "proven", "shown": False},
+        ],
+        ids=["recorded, not shown", "shown unknown", "proven without a stake"],
+    )
+    def test_a_pick_nobody_was_shown_is_not_banked(self, engine, persisted, row):
+        fixture, add = persisted
+        add(stake_fraction=0.0, **row)
+
+        with Session(engine) as db:
+            assert _rule_selections(db, fixture) == []
 
     def test_an_unstaked_row_is_not_a_bet(self, engine, persisted):
         """`stake_fraction` is what separates analysis from recommendation."""
@@ -164,14 +190,14 @@ class TestRuleSelection:
         add(stake_fraction=0.0)
 
         with Session(engine) as db:
-            assert _rule_selection(db, fixture) is None
+            assert _rule_selections(db, fixture) == []
 
     def test_a_model_priced_row_is_never_banked(self, engine, persisted):
         fixture, add = persisted
         add(pricing="model", odds=1.3663)
 
         with Session(engine) as db:
-            assert _rule_selection(db, fixture) is None
+            assert _rule_selections(db, fixture) == []
 
     def test_a_handicap_is_never_banked(self, engine, persisted):
         """`selection_won` has no notion of a push, so a handicap would settle
@@ -180,14 +206,14 @@ class TestRuleSelection:
         add(selection="handicap_home", market_family="handicap", our_selection=None)
 
         with Session(engine) as db:
-            assert _rule_selection(db, fixture) is None
+            assert _rule_selections(db, fixture) == []
 
     def test_an_untranslated_row_is_never_banked(self, engine, persisted):
         fixture, add = persisted
         add(our_selection=None)
 
         with Session(engine) as db:
-            assert _rule_selection(db, fixture) is None
+            assert _rule_selections(db, fixture) == []
 
 
 class TestRuleLedgerRow:
@@ -262,14 +288,62 @@ class TestBanking:
         assert by_basis["1x2"].odds_taken == 1.9
         assert by_basis["rule"].odds_taken == 1.75
 
-    def test_banking_twice_writes_one_rule_row(self, engine, make_fixture, seed_fixtures):
-        """The sync is idempotent, and the ledger holds one row per basis."""
+    @pytest.mark.parametrize("label", ["proven", "experimental"])
+    def test_two_picks_on_one_match_are_both_settled(
+        self, engine, make_fixture, seed_fixtures, label
+    ):
+        """Brighton v Manchester United had a pick on each side on 28 December
+        2026, and only one of them would have been settled."""
+        fixture = seed_fixtures(make_fixture(home_score=2, away_score=0, actual_result="home_win"))[
+            0
+        ]
+        label_of = {
+            "evidence": label,
+            "shown": True,
+            "stake_fraction": 0.00125 if label == "proven" else 0.0,
+        }
+
+        with Session(engine) as db:
+            db.add(_stored(fixture_id=fixture.fixture_id, odds=1.79, **label_of))
+            db.add(
+                _stored(
+                    fixture_id=fixture.fixture_id,
+                    selection="1x2_away",
+                    our_selection="away_win",
+                    odds=4.92,
+                    **label_of,
+                )
+            )
+            db.commit()
+
+            written = bank_ledger(db, [db.get(type(fixture), fixture.id)])
+            banked = db.exec(select(StatPitchSettledBet)).all()
+
+        assert written == 2
+        assert {row.basis for row in banked} == {"rule" if label == "proven" else "experimental"}
+        assert {row.selection: row.pnl_units for row in banked} == {
+            "home_win": 0.79,
+            "away_win": -1.0,
+        }
+
+    def test_banking_twice_writes_each_pick_once(self, engine, make_fixture, seed_fixtures):
+        """The sync is idempotent, whichever series the pick belongs to."""
         fixture = seed_fixtures(make_fixture(home_score=1, away_score=0, actual_result="home_win"))[
             0
         ]
 
         with Session(engine) as db:
             db.add(_stored(fixture_id=fixture.fixture_id))
+            db.add(
+                _stored(
+                    fixture_id=fixture.fixture_id,
+                    selection="1x2_draw",
+                    our_selection="draw",
+                    stake_fraction=0.0,
+                    evidence="experimental",
+                    shown=True,
+                )
+            )
             db.commit()
 
             row = db.get(type(fixture), fixture.id)
@@ -279,14 +353,9 @@ class TestBanking:
             db.commit()
             bank_ledger(db, [db.get(type(fixture), fixture.id)])
 
-            rule_rows = db.exec(
-                select(StatPitchSettledBet).where(
-                    StatPitchSettledBet.fixture_id == fixture.fixture_id,
-                    StatPitchSettledBet.basis == "rule",
-                )
-            ).all()
+            rows = db.exec(select(StatPitchSettledBet)).all()
 
-        assert len(rule_rows) == 1
+        assert sorted(row.basis for row in rows) == ["experimental", "rule"]
 
     def test_a_fixture_with_no_staked_selection_still_marks_banked(
         self, engine, make_fixture, seed_fixtures

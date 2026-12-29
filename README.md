@@ -186,7 +186,8 @@ Each of the three resources above carries per-language content:
 | `GET` | `/statpitch/fixtures/today/best` | Match of the Day — picked once by the day's first sync |
 | `GET` | `/statpitch/fixtures/today/value-bets` | Positive edge, strongest Kelly first |
 | `GET` | `/statpitch/fixtures/{id}` | |
-| `GET` | `/statpitch/performance` | How the predictions did against the closing odds. Public, totals only |
+| `GET` | `/statpitch/bets/today` | StatPitch's picks today: `bets` with a stake, `experimental` without one. Pro and above |
+| `GET` | `/statpitch/performance` | How the predictions and the picks did against the closing odds. Public, totals only |
 | `GET` | `/statpitch/stats` | Today's shape plus rolling 7/30-day ROI |
 | `GET` | `/statpitch/ledger` | The permanent track record, paginated |
 
@@ -591,8 +592,11 @@ append-only ledger that is never pruned. Pruning refuses to drop a fixture that
 still owes the ledger a row, which makes retention and the track record
 independent by construction rather than by scheduling luck.
 
-Two series are tracked separately so they can be compared rather than blurred:
-the best 1X2 pick, and the best across every market.
+Four series are tracked separately so they can be compared rather than blurred:
+our best 1X2 pick, our best across every market, StatPitch's own picks with a
+stake (`rule`), and its Experimental picks, which never have one. A pick is
+Experimental when its league has no evidence yet, and its results are never
+added to the others.
 
 "Today" is a Nicaragua day, not the server's. `clock.py` is the only module
 allowed to ask what day it is. The rollover runs at 06:00 UTC from

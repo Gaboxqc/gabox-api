@@ -34,7 +34,8 @@ MONTH_DAYS = 30
 # The parallel track records, in the order the frontend shows them. "rule" is
 # StatPitch's own selection rule, measured at its own numbers — kept apart
 # from ours so it is possible to tell later which of the two earned.
-BASES: tuple[str, ...] = ("1x2", "overall", "rule")
+# "experimental" is that rule where it has no evidence yet, never added to it.
+BASES: tuple[str, ...] = ("1x2", "overall", "rule", "experimental")
 
 
 def window_start(days: int, today: date | None = None) -> date:

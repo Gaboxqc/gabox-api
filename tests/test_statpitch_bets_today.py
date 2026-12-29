@@ -6,7 +6,7 @@ measured closing-line value but runs on a price panel that has none, so a pick
 rendered bare claims more than the evidence supports.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlmodel import Session
@@ -133,6 +133,66 @@ class TestBuild:
         assert pick.competition_name
         assert pick.match_date == today_local()
 
+    def test_an_experimental_pick_is_listed_apart(self, engine, staked):
+        """In the same list it would read as a recommendation, and be counted
+        as one."""
+        staked(evidence="proven", shown=True)
+        fixture = staked(evidence="experimental", shown=True, stake_fraction=0.0)
+        _bet_day(engine)
+
+        with Session(engine) as db:
+            result = build_bets_today(db, today_local(), "pro")
+
+        assert [pick.evidence for pick in result.bets] == ["proven"]
+        assert result.count == 1
+        (pick,) = result.experimental
+        assert pick.fixture_id == fixture.fixture_id
+        assert pick.evidence == "experimental"
+        assert pick.stake_fraction == 0
+
+    def test_an_experimental_pick_that_is_not_shown_stays_off_the_list(self, engine, staked):
+        staked(evidence="experimental", shown=False, stake_fraction=0.0)
+        _bet_day(engine, count=0)
+
+        with Session(engine) as db:
+            result = build_bets_today(db, today_local(), "pro")
+
+        assert result.bets == []
+        assert result.experimental == []
+
+    def test_a_day_with_only_an_experimental_pick_still_has_a_caveat(self, engine, staked):
+        staked(evidence="experimental", shown=True, stake_fraction=0.0)
+
+        with Session(engine) as db:
+            result = build_bets_today(db, today_local(), "pro")
+
+        assert result.count == 0
+        assert result.experimental
+        assert result.caveat
+
+    def test_only_a_bookmakers_price_counts_as_checked(self, engine, staked):
+        """The card also carries matches nobody has priced, at our own odds."""
+        staked(stake_fraction=0.0, pricing="market")
+        staked(stake_fraction=0.0, pricing=None)
+        staked(stake_fraction=0.0, pricing="model")
+        staked(stake_fraction=0.0, pricing="market", odds=None)
+        staked(day=today_local() + timedelta(days=1), pricing="market")
+        _bet_day(engine, count=0)
+
+        with Session(engine) as db:
+            assert build_bets_today(db, today_local(), "pro").prices_checked == 2
+
+    def test_a_pick_from_before_the_labels_has_none(self, engine, staked):
+        """Null is "not labelled". Guessing Proven would be a claim."""
+        staked()
+        _bet_day(engine)
+
+        with Session(engine) as db:
+            (pick,) = build_bets_today(db, today_local(), "pro").bets
+
+        assert pick.evidence is None
+        assert pick.shown is None
+
     def test_an_unstaked_selection_is_not_a_pick(self, engine, staked):
         staked(stake_fraction=0.0)
         _bet_day(engine, count=0)
@@ -243,8 +303,10 @@ class TestValueBetsBasis:
         # The fixture carries a StatPitch pick but no `best_overall_bet` of ours.
         assert body == []
 
-    def test_an_unknown_basis_is_refused(self, client, auth):
-        response = client.get("/statpitch/fixtures/today/value-bets?basis=nonsense", headers=auth)
+    @pytest.mark.parametrize("basis", ["nonsense", "experimental"])
+    def test_an_unknown_basis_is_refused(self, client, auth, basis):
+        """An Experimental pick is no value bet, though it is a settled series."""
+        response = client.get(f"/statpitch/fixtures/today/value-bets?basis={basis}", headers=auth)
 
         assert response.status_code == 422
 
@@ -258,6 +320,14 @@ class TestFixtureShape:
         assert len(fixture["selections"]) == 1
         assert fixture["selections"][0]["selection"] == "1x2_home"
         assert fixture["selections"][0]["reference_odds"] == 1.68
+
+    def test_the_label_reaches_the_match_page(self, client, auth, engine, staked):
+        staked(evidence="experimental", shown=True, stake_fraction=0.0)
+
+        (fixture,) = client.get("/statpitch/fixtures/today", headers=auth).json()
+
+        (row,) = fixture["selections"]
+        assert (row["evidence"], row["shown"], row["stake_fraction"]) == ("experimental", True, 0)
 
     def test_an_unpriced_fixture_reports_an_empty_list(
         self, client, auth, seed_fixtures, make_fixture
