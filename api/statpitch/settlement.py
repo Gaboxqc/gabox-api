@@ -13,11 +13,16 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from api.statpitch.clock import Window, to_local_date, today_local
 from api.statpitch.matching import best_match
-from api.statpitch.models import StatPitchFixture, StatPitchSelection, StatPitchSettledBet
+from api.statpitch.models import (
+    EXPERIMENTAL,
+    StatPitchFixture,
+    StatPitchSelection,
+    StatPitchSettledBet,
+)
 from api.statpitch.pricing import odds_of, probability_of
 from api.statpitch.scores_service import MatchScore
 from api.statpitch.selections import is_bankable
@@ -164,49 +169,52 @@ def _ledger_row(
     )
 
 
-def _rule_selection(session: Session, fixture: StatPitchFixture) -> StatPitchSelection | None:
-    """The selection StatPitch staked on this fixture, if it is safe to bank.
+def _rule_selections(
+    session: Session, fixture: StatPitchFixture
+) -> list[tuple[str, StatPitchSelection]]:
+    """StatPitch's picks on this fixture that are safe to bank, with their series.
+
+    A match can hold two: the prices of two outcomes can both be too high.
 
     Four guards, each closing a different way of recording a bet that was never
     really available:
 
-    - `stake_fraction > 0` — anything else was assessed, not recommended.
+    - a stake, or an Experimental pick that was shown — anything else was
+      assessed, not picked.
     - `bettable` — excludes a `model`-priced row, whose `odds` is `1 / p_model`.
       Banking that would enter a settled bet at a price no book ever offered.
     - `is_bankable` — only 1X2. `selection_won` resolves every market it knows
       on halves, so nothing it handles can push; a handicap can, and would be
       settled as a loss rather than returned.
     - a translated name — `selection_won` cannot resolve "1x2_home".
-
-    The highest stake wins if a fixture somehow carries two, because the ledger
-    holds one row per basis per fixture.
     """
     candidates = session.exec(
-        select(StatPitchSelection).where(
-            StatPitchSelection.fixture_id == fixture.fixture_id,
-            StatPitchSelection.stake_fraction > 0,
-        )
+        select(StatPitchSelection)
+        .where(StatPitchSelection.fixture_id == fixture.fixture_id)
+        .order_by(col(StatPitchSelection.id))
     ).all()
 
-    eligible = [
-        row
-        for row in candidates
-        if row.our_selection is not None and row.bettable and is_bankable(row.market_family)
-    ]
-    if not eligible:
-        return None
-    return max(eligible, key=lambda row: row.stake_fraction)
+    picks: list[tuple[str, StatPitchSelection]] = []
+    for row in candidates:
+        if row.our_selection is None or not row.bettable or not is_bankable(row.market_family):
+            continue
+        if row.evidence == EXPERIMENTAL:
+            if row.shown:
+                picks.append((EXPERIMENTAL, row))
+        elif row.stake_fraction > 0:
+            picks.append(("rule", row))
+    return picks
 
 
 def _rule_ledger_row(
-    fixture: StatPitchFixture, selection: StatPitchSelection
+    fixture: StatPitchFixture, selection: StatPitchSelection, basis: str = "rule"
 ) -> StatPitchSettledBet | None:
     """A ledger row for StatPitch's own pick, at StatPitch's own numbers.
 
     `p_used` rather than our probability and `odds` rather than our averaged
     price: this series exists to measure *their* rule, and scoring it against
     our inputs would measure neither. The stake stays one flat unit so all
-    three series remain comparable, with `stake_fraction` carried alongside so
+    the series remain comparable, with `stake_fraction` carried alongside so
     a stake-weighted variant is still derivable.
 
     The provenance is frozen here. When the rule is promoted to `fitted`, this
@@ -226,7 +234,7 @@ def _rule_ledger_row(
         home_team_id=fixture.home_team_id,
         away_team_id=fixture.away_team_id,
         match_date=fixture.match_date,
-        basis="rule",
+        basis=basis,
         selection=selection.our_selection,
         probability=selection.p_used,
         odds_taken=selection.odds,
@@ -257,13 +265,13 @@ def bank_ledger(session: Session, fixtures: Sequence[StatPitchFixture]) -> int:
         if fixture.ledgered or fixture.actual_result is None:
             continue
 
-        existing = set(
-            session.exec(
-                select(StatPitchSettledBet.basis).where(
-                    StatPitchSettledBet.fixture_id == fixture.fixture_id
-                )
-            ).all()
-        )
+        banked = session.exec(
+            select(StatPitchSettledBet.basis, StatPitchSettledBet.selection).where(
+                StatPitchSettledBet.fixture_id == fixture.fixture_id
+            )
+        ).all()
+        existing = {basis for basis, _ in banked}
+        banked_picks = {(basis, selection) for basis, selection in banked}
 
         for basis, selection in (
             ("1x2", fixture.best_bet),
@@ -277,17 +285,18 @@ def bank_ledger(session: Session, fixtures: Sequence[StatPitchFixture]) -> int:
             session.add(row)
             written += 1
 
-        # StatPitch's own rule, banked as a third and separate series. It is
-        # measured against its own numbers rather than folded into ours,
-        # because the whole point of tagging it is to be able to tell later
-        # whether their rule or our staking is what earned.
-        if "rule" not in existing:
-            staked = _rule_selection(session, fixture)
-            if staked is not None:
-                row = _rule_ledger_row(fixture, staked)
-                if row is not None:
-                    session.add(row)
-                    written += 1
+        # StatPitch's own rule, banked apart from ours. It is measured against
+        # its own numbers rather than folded into ours, because the whole point
+        # of tagging it is to be able to tell later whether their rule or our
+        # staking is what earned. Its Experimental picks are a series of their
+        # own for the same reason.
+        for basis, pick in _rule_selections(session, fixture):
+            if (basis, pick.our_selection) in banked_picks:
+                continue
+            row = _rule_ledger_row(fixture, pick, basis)
+            if row is not None:
+                session.add(row)
+                written += 1
 
         fixture.ledgered = True
         session.add(fixture)

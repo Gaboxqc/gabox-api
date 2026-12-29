@@ -52,6 +52,7 @@ from api.statpitch.client import (
 from api.statpitch.clock import Window, current_window, to_local_date
 from api.statpitch.leagues import PRICED_LEAGUES
 from api.statpitch.models import (
+    EXPERIMENTAL,
     SPBetsToday,
     SPFixture,
     SPSelection,
@@ -367,7 +368,11 @@ def _selection_row(
         rule_qualified=selection.rule_qualified,
         grade=selection.grade,
         composite=selection.composite,
-        stake_fraction=selection.stake_fraction,
+        # StatPitch never stakes one of these. Enforced here as well, because
+        # every reader below takes a stake for a recommendation.
+        stake_fraction=(0.0 if selection.evidence == EXPERIMENTAL else selection.stake_fraction),
+        evidence=selection.evidence,
+        shown=selection.shown,
         reasons=selection.reasons or None,
         config_status=config_status,
         selection_rule_status=rule_status,
@@ -402,6 +407,8 @@ _REFRESHABLE_SELECTION = (
     "grade",
     "composite",
     "stake_fraction",
+    "evidence",
+    "shown",
     "reasons",
     "config_status",
     "selection_rule_status",

@@ -65,6 +65,9 @@ log = logging.getLogger("statpitch.routes")
 
 router = APIRouter()
 
+# The strategies `/fixtures/today/value-bets` can list.
+VALUE_BET_BASES = ("1x2", "overall", "rule")
+
 DayName = Literal["yesterday", "today", "tomorrow"]
 
 
@@ -372,7 +375,11 @@ async def best_today(db: SessionDep, response: Response, tier: CallerTier, accou
         "Served from cache, not proxied: the upstream instance sleeps after "
         "fifteen minutes idle, and a proxied read would drop the caveats at "
         "exactly the moment somebody is looking at a bet.\n\n"
-        "**`caveat` is never null while `bets` is non-empty, and must be "
+        "`bets` holds the picks with a stake, and `count` and `total_exposure` "
+        "describe only those. `experimental` holds the picks from leagues where "
+        "the rule has no evidence yet: they never have a stake and are not a "
+        "recommendation.\n\n"
+        "**`caveat` is never null while there is a pick, and must be "
         "rendered.** The rule behind these picks has five seasons of measured "
         "closing-line value but runs on a price panel that has none, so its "
         "calibration is inherited rather than re-measured. A pick shown without "
@@ -417,10 +424,11 @@ async def value_bets_today(
     """
     _require(Feature.EDGE_INDICATORS, tier)
 
-    if basis not in BASES:
+    # Not `BASES`: an Experimental pick is no value bet, so it isn't offered here.
+    if basis not in VALUE_BET_BASES:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"basis must be one of {', '.join(BASES)}.",
+            detail=f"basis must be one of {', '.join(VALUE_BET_BASES)}.",
         )
 
     today = current_window().today
@@ -519,7 +527,10 @@ async def get_fixture(
         "luck. Until `minimum_reached` is true there are too few matches to "
         "judge.\n\n"
         "`total` is null until the first copy exists. That is different from a "
-        "copy with 0 matches, whose averages are null."
+        "copy with 0 matches, whose averages are null.\n\n"
+        "`picks` is how the betting picks did, one unit on each. Proven and "
+        "Experimental are never added together. `average_gain` is how much they "
+        "beat the closing price."
     ),
 )
 async def get_performance(db: SessionDep):
@@ -553,7 +564,7 @@ async def get_ledger(
     response: Response,
     page: PageDep,
     tier: CallerTier,
-    basis: Annotated[str | None, Query(description="1x2 or overall")] = None,
+    basis: Annotated[str | None, Query(description="1x2, overall, rule or experimental")] = None,
     competition_id: Annotated[str | None, Query()] = None,
 ):
     _require(Feature.LEDGER_ROI, tier)

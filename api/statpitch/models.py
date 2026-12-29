@@ -234,6 +234,11 @@ class SPSelection(BaseModel):
     # 0.0 means assessed, not recommended. The card's own note names this as
     # the field that separates analysis from recommendation.
     stake_fraction: float = 0.0
+    # "proven" or "experimental" on a pick, null on everything else. Text rather
+    # than an enum: a label added upstream must not stop the whole sync.
+    evidence: str | None = None
+    # Whether it is among the day's picks. A pick can be recorded and not shown.
+    shown: bool = False
     # Why this selection was refused, in readable prose. Empty on a bet.
     reasons: list[str] = []
 
@@ -465,6 +470,36 @@ class SPModelVersionTotals(SPPerformanceTotals):
     model_version: str
 
 
+class SPPickTotals(BaseModel):
+    """How the picks of one label did, one unit on each.
+
+    The averages are null when nothing has settled, never 0.
+    """
+
+    model_config = ConfigDict(extra="ignore", protected_namespaces=(), allow_inf_nan=False)
+
+    picks: int = PydanticField(ge=0)
+    # Finished, with a closing price to compare with.
+    settled: int = PydanticField(ge=0)
+    # How much the picks beat the closing price, as a fraction.
+    average_gain: float | None
+    # Two standard errors of `average_gain`.
+    gain_margin: float | None
+    profit_units: float | None
+    average_return: float | None
+    minimum_reached: bool
+
+
+class SPPicks(BaseModel):
+    """The two labels side by side. StatPitch never publishes their sum."""
+
+    model_config = _IGNORE_EXTRA
+
+    minimum_picks: int = PydanticField(gt=0)
+    proven: SPPickTotals
+    experimental: SPPickTotals
+
+
 class SPPerformance(BaseModel):
     """`GET /performance` — the scored predictions, in totals.
 
@@ -478,6 +513,7 @@ class SPPerformance(BaseModel):
     total: SPPerformanceTotals
     by_competition: list[SPCompetitionTotals]
     by_model_version: list[SPModelVersionTotals]
+    picks: SPPicks
 
 
 # ==============================================================================
@@ -504,6 +540,8 @@ Selection = Literal[
 #   "1x2"     — our best 1X2 pick only
 #   "overall" — our best Kelly-filtered pick across every market
 #   "rule"    — StatPitch's own selection rule, staked by StatPitch
+#   "experimental" — the same rule in a league where it has no evidence yet.
+#               Shown without a stake, and never added to "rule"
 #
 # The contract also describes a "confidence" tier — the most likely outcome on
 # a day nothing cleared the rule, measured at -2.12% ROI and flat-staked. It is
@@ -511,7 +549,10 @@ Selection = Literal[
 # nothing would ever be tagged with it and the series would read as a permanent
 # empty window rather than as a tier that has not shipped. Add it when a row
 # arrives carrying it.
-BetBasis = Literal["1x2", "overall", "rule"]
+BetBasis = Literal["1x2", "overall", "rule", "experimental"]
+
+# The label of a pick from a league where the rule hasn't been shown to work.
+EXPERIMENTAL = "experimental"
 
 
 # ==============================================================================
@@ -838,6 +879,10 @@ class StatPitchSelection(SQLModel, table=True):
     composite: float | None = Field(default=None)
     # 0.0 means assessed, not recommended.
     stake_fraction: float = Field(default=0.0, index=True)
+    # The pick's label, "proven" or "experimental", and whether it is among the
+    # day's picks. Null on rows stored before StatPitch published them.
+    evidence: str | None = Field(default=None)
+    shown: bool | None = Field(default=None)
     reasons: list[str] | None = Field(default=None, sa_column=Column(JSON, nullable=True))
 
     # ── Per-row provenance ────────────────────────────────────────────────────
@@ -953,14 +998,19 @@ class StatPitchBetDay(SQLModel, table=True):
 class StatPitchSettledBet(SQLModel, table=True):
     """One settled selection. Append-only; never updated, never pruned.
 
-    Two rows per fixture at most — one per `basis` — so the 1X2-only record and
-    the multi-market Kelly record can be compared against each other rather
-    than silently averaged together.
+    Each `basis` is a series of its own, so they can be compared against each
+    other rather than silently averaged together. Our two hold one row per
+    fixture; StatPitch's rule can pick two outcomes of the same match.
     """
 
     __tablename__ = "statpitch_settled_bet"
     __table_args__ = (
-        UniqueConstraint("fixture_id", "basis", name="uq_statpitch_settled_fixture_basis"),
+        UniqueConstraint(
+            "fixture_id",
+            "basis",
+            "selection",
+            name="uq_statpitch_settled_fixture_basis_selection",
+        ),
     )
 
     id: int | None = Field(default=None, primary_key=True)
@@ -1070,6 +1120,27 @@ class StatPitchPerformance(SQLModel, table=True):
     minimum_reached: bool
 
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class StatPitchPickPerformance(SQLModel, table=True):
+    """How the betting picks did: one row for Proven, one for Experimental.
+
+    Also a copy, replaced together with the table above. There is no row for the
+    two together, because results with and without evidence are never added up.
+    """
+
+    __tablename__ = "statpitch_pick_performance"
+
+    evidence: str = Field(primary_key=True, max_length=16)
+
+    picks: int
+    settled: int
+    average_gain: float | None = Field(default=None)
+    gain_margin: float | None = Field(default=None)
+    profit_units: float | None = Field(default=None)
+    average_return: float | None = Field(default=None)
+    minimum_picks: int
+    minimum_reached: bool
 
 
 # ==============================================================================
@@ -1208,6 +1279,11 @@ class SelectionRead(SQLModel):
     # 0.0 means assessed, not recommended. The field that separates analysis
     # from a recommendation, and the one to filter on.
     stake_fraction: float
+    # "proven", "experimental", or null when it isn't a labelled pick. An
+    # experimental one never has a stake.
+    evidence: str | None
+    # Whether it is among the day's picks. Null on rows from before the labels.
+    shown: bool | None
     # Why it was refused, in readable prose. Empty on a pick.
     reasons: list[str] | None
 
@@ -1226,7 +1302,7 @@ class SelectionRead(SQLModel):
 
 
 class BetPickRead(SelectionRead):
-    """A staked selection, with enough of its fixture to render on its own.
+    """One of the day's picks, with enough of its fixture to render on its own.
 
     `/bets/today` is read without a fixture list beside it, so the clubs and the
     kickoff travel with the pick rather than being looked up separately.
@@ -1256,13 +1332,20 @@ class BetsTodayRead(SQLModel):
 
     match_date: date
 
+    # Picks with a stake. `count` and `total_exposure` are about these only.
     bets: list[BetPickRead]
+    # The day's Experimental picks, apart so that nobody takes one for a
+    # recommendation. They never have a stake.
+    experimental: list[BetPickRead] = []
     count: int
+    # Every row of the card, including those priced only by our own model.
     assessed: int
+    # The day's outcomes that a bookmaker had really priced, in this tier's scope.
+    prices_checked: int = 0
     qualified_by_rule: int
     total_exposure: float
 
-    # Always present when `bets` is non-empty.
+    # Always present when there is a pick of either kind.
     caveat: str | None
     # Not published upstream yet. When it is, it accompanies every tier-2 pick
     # and must be rendered beside one.
@@ -1412,11 +1495,34 @@ class ModelPerformanceRead(PerformanceTotalsRead):
     model_version: str
 
 
-class PerformanceRead(SQLModel):
-    """The public track record. Totals only: no match and no pick is in it.
+class PickTotalsRead(SQLModel):
+    """How the picks of one label did, one unit on each. `average_gain` is how
+    much they beat the closing price, and `average_return` is the profit per
+    unit; both are fractions, null while nothing has settled."""
 
-    `updated_at`, `minimum_matches` and `total` are null together, until the
-    first sync has copied something. That is not the same as 0 matches.
+    picks: int
+    settled: int
+    average_gain: float | None
+    gain_margin: float | None
+    profit_units: float | None
+    average_return: float | None
+    minimum_reached: bool
+
+
+class PicksRead(SQLModel):
+    """Proven and Experimental, never added together. Every recorded pick
+    counts, including those that weren't shown."""
+
+    minimum_picks: int
+    proven: PickTotalsRead
+    experimental: PickTotalsRead
+
+
+class PerformanceRead(SQLModel):
+    """The public track record. Totals only: no single match or pick is in it.
+
+    `updated_at`, `minimum_matches`, `total` and `picks` are null together, until
+    the first sync has copied something. That is not the same as 0 matches.
     """
 
     updated_at: datetime | None = None
@@ -1424,6 +1530,7 @@ class PerformanceRead(SQLModel):
     total: PerformanceTotalsRead | None = None
     by_competition: list[CompetitionPerformanceRead] = []
     by_model_version: list[ModelPerformanceRead] = []
+    picks: PicksRead | None = None
 
 
 class SyncResultRead(SQLModel):

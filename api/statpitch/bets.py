@@ -19,11 +19,12 @@ row itself.
 from datetime import date
 from typing import Any
 
-from sqlmodel import Session, col, select
+from sqlmodel import Session, col, func, select
 
 from api.statpitch.accounts.models import Tier
 from api.statpitch.leagues import STAKEABLE_LEAGUES
 from api.statpitch.models import (
+    EXPERIMENTAL,
     BetPickRead,
     BetsTodayRead,
     StatPitchBetDay,
@@ -88,15 +89,18 @@ def stakeable_competitions(session: Session) -> frozenset[str]:
     return frozenset(stored) if stored else STAKEABLE_LEAGUES
 
 
-def _staked_selections(
-    session: Session, day: date, tier: Tier
-) -> list[tuple[StatPitchSelection, StatPitchFixture]]:
-    """Every staked selection on `day`, with its fixture, scoped to the tier.
+def _picks_on(session: Session, day: date, tier: Tier) -> tuple[
+    list[tuple[StatPitchSelection, StatPitchFixture]],
+    list[tuple[StatPitchSelection, StatPitchFixture]],
+]:
+    """The day's picks with their fixtures: those with a stake, then Experimental.
+
+    Two lists rather than one, because only the first is a recommendation.
 
     Scoped in SQL rather than filtered afterwards, so a free caller's counts
     describe what they actually received.
     """
-    rows = session.exec(
+    on_the_day = (
         select(StatPitchSelection, StatPitchFixture)
         .join(
             StatPitchFixture,
@@ -104,16 +108,46 @@ def _staked_selections(
         )
         .where(
             StatPitchFixture.match_date == day,
-            StatPitchSelection.stake_fraction > 0,
             col(StatPitchFixture.competition_id).in_(visible_competitions(tier)),
         )
-        .order_by(col(StatPitchSelection.stake_fraction).desc())
+    )
+    staked = session.exec(
+        on_the_day.where(StatPitchSelection.stake_fraction > 0).order_by(
+            col(StatPitchSelection.stake_fraction).desc()
+        )
     ).all()
-    return list(rows)
+    experimental = session.exec(
+        on_the_day.where(
+            StatPitchSelection.evidence == EXPERIMENTAL,
+            col(StatPitchSelection.shown).is_(True),
+        ).order_by(col(StatPitchSelection.rule_edge).desc())
+    ).all()
+    return list(staked), list(experimental)
+
+
+def _prices_checked(session: Session, day: date, tier: Tier) -> int:
+    """How many of the day's outcomes a bookmaker had priced.
+
+    StatPitch's own `assessed` can't say it: that also counts the matches nobody
+    has priced yet, which its card carries at the model's price.
+    """
+    return session.exec(
+        select(func.count(col(StatPitchSelection.id)))
+        .join(
+            StatPitchFixture,
+            col(StatPitchSelection.fixture_id) == col(StatPitchFixture.fixture_id),
+        )
+        .where(
+            StatPitchFixture.match_date == day,
+            col(StatPitchFixture.competition_id).in_(visible_competitions(tier)),
+            col(StatPitchSelection.odds).is_not(None),
+            func.coalesce(col(StatPitchSelection.pricing), "market") != "model",
+        )
+    ).one()
 
 
 def _pick(selection: StatPitchSelection, fixture: StatPitchFixture) -> BetPickRead:
-    """One staked selection, carrying enough fixture to render on its own."""
+    """One of the day's picks, carrying enough fixture to render on its own."""
     values: dict[str, Any] = {
         field: getattr(selection, field)
         for field in BetPickRead.model_fields
@@ -147,28 +181,34 @@ def build_bets_today(session: Session, day: date, tier: Tier) -> BetsTodayRead:
     """
     stored = session.exec(select(StatPitchBetDay).where(StatPitchBetDay.match_date == day)).first()
 
-    staked = _staked_selections(session, day, tier)
+    staked, unstaked = _picks_on(session, day, tier)
     bets = [_pick(selection, fixture) for selection, fixture in staked]
+    experimental = [_pick(selection, fixture) for selection, fixture in unstaked]
 
     # Prefer the status the rows themselves carry: they are what these picks
     # were actually recommended under, which is not necessarily what the day
     # summary says if a promotion landed between the two fetches.
-    row_status = next((s.selection_rule_status for s, _ in staked), None)
+    picks = staked + unstaked
+    row_status = next((s.selection_rule_status for s, _ in picks), None)
     rule_status = row_status or (stored.selection_rule_status if stored else None)
-    config_status = next((s.config_status for s, _ in staked), None) or (
+    config_status = next((s.config_status for s, _ in picks), None) or (
         stored.config_status if stored else None
     )
 
     caveat = stored.caveat if stored else None
-    if bets and not caveat:
+    if picks and not caveat:
         caveat = caveat_for(rule_status)
+
+    prices_checked = _prices_checked(session, day, tier)
 
     if stored is None:
         return BetsTodayRead(
             match_date=day,
             bets=bets,
+            experimental=experimental,
             count=len(bets),
             assessed=0,
+            prices_checked=prices_checked,
             qualified_by_rule=sum(1 for selection, _ in staked if selection.rule_qualified),
             total_exposure=round(sum(selection.stake_fraction for selection, _ in staked), 6),
             caveat=caveat,
@@ -191,11 +231,13 @@ def build_bets_today(session: Session, day: date, tier: Tier) -> BetsTodayRead:
     return BetsTodayRead(
         match_date=day,
         bets=bets,
+        experimental=experimental,
         # Counted from what is actually being returned rather than copied from
         # the upstream tally, which was taken across every competition and
         # before this tier's scope was applied.
         count=len(bets),
         assessed=stored.assessed,
+        prices_checked=prices_checked,
         qualified_by_rule=stored.qualified_by_rule,
         total_exposure=stored.total_exposure,
         caveat=caveat,

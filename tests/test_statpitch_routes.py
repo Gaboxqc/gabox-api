@@ -154,7 +154,12 @@ class TestStats:
 
         assert body["timezone"] == "America/Managua"
         assert body["generated_for"] == today_local().isoformat()
-        assert [entry["basis"] for entry in body["roi"]] == ["1x2", "overall", "rule"]
+        assert [entry["basis"] for entry in body["roi"]] == [
+            "1x2",
+            "overall",
+            "rule",
+            "experimental",
+        ]
         # Nothing settled, so no ROI can be claimed.
         assert all(entry["week"]["roi_pct"] is None for entry in body["roi"])
 

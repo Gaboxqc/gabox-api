@@ -1,22 +1,27 @@
-"""The public track record: how StatPitch's predictions did, in totals.
+"""The public track record: how StatPitch's predictions and picks did, in totals.
 
 StatPitch scores each prediction it saved before kickoff and publishes the
-totals on `/performance`. The sync copies them here and the public route reads
-the copy. Nothing in this module touches a pick or a settled bet; those stay
-behind the Pro routes.
+totals on `/performance`, beside those of its betting picks. The sync copies
+them here and the public route reads the copy. Nothing in this module touches a
+single pick or a settled bet; those stay behind the Pro routes.
 """
 
 from sqlalchemy import delete
 from sqlmodel import Session, select
 
 from api.statpitch.models import (
+    EXPERIMENTAL,
     CompetitionPerformanceRead,
     ModelPerformanceRead,
     PerformanceRead,
     PerformanceTotalsRead,
+    PicksRead,
+    PickTotalsRead,
     SPPerformance,
     SPPerformanceTotals,
+    SPPickTotals,
     StatPitchPerformance,
+    StatPitchPickPerformance,
 )
 
 
@@ -39,8 +44,22 @@ def store(session: Session, payload: SPPerformance) -> int:
     rows += [_row("competition", t.competition_id, t) for t in payload.by_competition]
     rows += [_row("model_version", t.model_version, t) for t in payload.by_model_version]
 
+    picks = [
+        StatPitchPickPerformance(
+            evidence=evidence,
+            minimum_picks=payload.picks.minimum_picks,
+            **totals.model_dump(include=set(SPPickTotals.model_fields)),
+        )
+        for evidence, totals in (
+            ("proven", payload.picks.proven),
+            (EXPERIMENTAL, payload.picks.experimental),
+        )
+    ]
+
     session.execute(delete(StatPitchPerformance))
+    session.execute(delete(StatPitchPickPerformance))
     session.add_all(rows)
+    session.add_all(picks)
     session.commit()
     return payload.total.matches
 
@@ -66,6 +85,21 @@ def build_performance(session: Session) -> PerformanceRead:
             for row in rows
             if row.scope == "model_version"
         ],
+        picks=_picks(session),
+    )
+
+
+def _picks(session: Session) -> PicksRead | None:
+    """Null until the first sync after the picks were added to the copy."""
+    rows = {row.evidence: row for row in session.exec(select(StatPitchPickPerformance)).all()}
+    proven, experimental = rows.get("proven"), rows.get(EXPERIMENTAL)
+    if proven is None or experimental is None:
+        return None
+    fields = set(PickTotalsRead.model_fields)
+    return PicksRead(
+        minimum_picks=proven.minimum_picks,
+        proven=PickTotalsRead(**proven.model_dump(include=fields)),
+        experimental=PickTotalsRead(**experimental.model_dump(include=fields)),
     )
 
 
