@@ -78,10 +78,11 @@ class Settings(BaseSettings):
     # pays a cold start of tens of seconds. This is not a value to shrink.
     statpitch_timeout_seconds: float = 60.0
 
-    # Which competitions to sync: the eight StatPitch prices. Six of those can
-    # produce a bet — the Eredivisie and Primeira Liga are served in full and
-    # permanently outside the staking scope, which is a measurement rather than
-    # a gap. The seven cups get predictions but never a price.
+    # Which competitions to sync: the eight leagues StatPitch prices, and the
+    # three cups it has matches and results for. Six of the leagues can produce
+    # a bet — the Eredivisie and Primeira Liga are served in full and permanently
+    # outside the staking scope, which is a measurement rather than a gap. The
+    # cups never get a stake of ours (`pricing.apply_pricing`).
     #
     # Widening this is close to free now: scores come from ESPN keyless, so each
     # added league costs one unmetered request per run.
@@ -94,6 +95,9 @@ class Settings(BaseSettings):
         "POR.PRIMEIRA",
         "NED.EREDIVISIE",
         "TUR.SUPERLIG",
+        "UEFA.UCL",
+        "UEFA.UEL",
+        "GER.DFB_POKAL",
     ]
 
     # The day the frontend calls "today" rolls over at local midnight here.

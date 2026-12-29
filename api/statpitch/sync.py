@@ -23,8 +23,8 @@ sleeps after fifteen minutes and the cold start is worth paying once:
 `/fixtures/upcoming` for predictions, `/card/upcoming` for every priced and
 graded selection, `/bets/today` for the daily pick and the caveats that qualify
 it, `/performance` for the public track record, and `/odds/matchday` per window
-day — the only place `kickoff_utc` is published, and therefore the only source
-of the real instant every local-day bucket is computed from.
+day — the only place a league match's `kickoff_utc` is published, and therefore
+the only source of the real instant its local-day bucket is computed from.
 
 There is no in-process scheduler: the app runs serverless, where background
 threads do not survive between requests. The rollover is driven externally by
@@ -50,7 +50,6 @@ from api.statpitch.client import (
     fetch_performance,
 )
 from api.statpitch.clock import Window, current_window, to_local_date
-from api.statpitch.leagues import PRICED_LEAGUES
 from api.statpitch.models import (
     EXPERIMENTAL,
     SPBetsToday,
@@ -177,10 +176,10 @@ def _is_bettable(selection: SPSelection) -> bool:
 def _attach_kickoff(row: StatPitchFixture, kickoff: datetime) -> None:
     """Give the fixture a real instant, and file it under the right local day.
 
-    This is the one thing StatPitch's fixture feed cannot supply: its `kickoff`
-    is a bare "20:00" with no zone, which cannot be converted to a local day at
-    all. `/odds/matchday` publishes `kickoff_utc`, which is why that endpoint is
-    called even on a day whose prices we would otherwise not need.
+    StatPitch's fixture feed supplies one only for the cups. A league's `kickoff`
+    there is a bare "20:00" with no zone, which cannot be converted to a local day
+    at all. `/odds/matchday` publishes `kickoff_utc`, which is why that endpoint
+    is called even on a day whose prices we would otherwise not need.
     """
     row.commence_time = kickoff
     row.match_date = to_local_date(kickoff)
@@ -518,16 +517,6 @@ async def run_sync(session: Session) -> SyncReport:
         report.warnings.append("No competitions configured; nothing to sync.")
         return report
 
-    uncovered = competitions - PRICED_LEAGUES
-    if uncovered:
-        # Nothing else can price them now that The Odds API is gone, so these
-        # fixtures store their prediction and stay unpriced for good.
-        report.warnings.append(
-            "StatPitch publishes no odds for "
-            f"{', '.join(sorted(uncovered))}; those fixtures store a prediction "
-            "but will never carry a price or a bet."
-        )
-
     # ── 1. Everything StatPitch has to say ───────────────────────────────────
     # One client for the whole batch. The free instance sleeps after fifteen
     # minutes idle, so the cold start is worth paying once rather than per call.
@@ -547,11 +536,11 @@ async def run_sync(session: Session) -> SyncReport:
         card = await fetch_card(client, (window.end - window.today).days)
         bets_today = await fetch_bets_today(client)
 
-        # `kickoff_utc` is published only on `/odds/matchday`, and it is the
-        # only real instant available anywhere — the fixture feed's `kickoff` is
+        # For a league, `kickoff_utc` is published only on `/odds/matchday`, and
+        # it is the only real instant available — the fixture feed's `kickoff` is
         # a bare "20:00" with no zone. Every local-day bucket depends on it, so
         # this endpoint is called for its timestamps even on a day whose prices
-        # the card already carries.
+        # the card already carries. A cup match brings its own (added below).
         kickoffs: dict[str, datetime] = {}
         for day in (window.yesterday, window.today, window.tomorrow):
             try:
@@ -590,6 +579,9 @@ async def run_sync(session: Session) -> SyncReport:
         entry for entry in (_to_row(f, fetched.config_version) for f in fetched.fixtures) if entry
     ]
     rows = [row for row, _, _ in resolved]
+    for fixture in fetched.fixtures:
+        if fixture.kickoff_utc is not None:
+            kickoffs.setdefault(fixture.fixture_id, fixture.kickoff_utc)
 
     # ── 2. Prices ────────────────────────────────────────────────────────────
     # StatPitch prices its own card now, and the rows arrive keyed by

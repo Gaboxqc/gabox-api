@@ -226,13 +226,18 @@ until totals ship upstream.
 `kelly_*` is null when the edge failed to clear the minimum fractional Kelly —
 including on a market with a **positive** EV. A live fixture carried
 `ev_away: 0.0617` with `kelly_away: null` and `best_overall_bet: null`. So there
-are three distinct "no bet" states, and they mean different things:
+are four distinct "no bet" states, and they mean different things:
 
 | State | Meaning |
 |---|---|
 | `odds_coverage: false` | No odds event matched; nothing to bet into |
 | priced, `ev <= 0` | A price exists and the model sees no edge |
 | priced, `ev > 0`, `kelly` null | There is an edge, but too small to be worth the variance |
+| a cup, `kelly` always null | Our numbers have not been tested against cup odds, so we never suggest a stake there |
+
+Scores are goals after 90 minutes, like every price and prediction. ESPN's score of a
+cup match includes extra time, so `scores_service` rebuilds it from the goals, and
+leaves the match unsettled when they don't add up.
 
 ### `explanation` is a feature attribution, not prose
 
@@ -637,7 +642,7 @@ have less to serve.
 |---|---|---|
 | `STATPITCH_BASE_URL` | `https://statpitch-api.onrender.com` | |
 | `STATPITCH_TIMEOUT_SECONDS` | `60` | The free instance sleeps; the first call pays a cold start of tens of seconds |
-| `STATPITCH_COMPETITIONS` | the eight priced leagues | Comma-separated |
+| `STATPITCH_COMPETITIONS` | the eight priced leagues, Champions League, Europa League and DFB-Pokal | Comma-separated |
 | `STATPITCH_TIMEZONE` | `America/Managua` | Any IANA zone, validated at boot |
 | `STATPITCH_RETENTION_DAYS` | `1` | Days kept either side of today |
 | `CORS_ORIGINS` | localhost `5173`–`5175`, localhost `8000`, `gabrielmayorga.dev`, `www.gabrielmayorga.dev` | Comma-separated or a JSON list |
