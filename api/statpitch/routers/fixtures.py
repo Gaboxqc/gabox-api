@@ -23,7 +23,7 @@ from api.statpitch.bets import build_bets_today, stakeable_competitions
 from api.statpitch.client import StatPitchError, StatPitchRefusal
 from api.statpitch.clock import current_window
 from api.statpitch.competitions import all_competitions
-from api.statpitch.leagues import PRICED_LEAGUES
+from api.statpitch.leagues import EXPERIMENTAL_CUPS, PRICED_LEAGUES
 from api.statpitch.models import (
     BetsTodayRead,
     CompetitionRead,
@@ -194,9 +194,10 @@ async def sync(db: SessionDep):
         "league never has picks — an empty slate returns the same reason code "
         "whether a competition is outside the rule's scope or simply had a "
         "quiet day.\n\n"
-        "Two leagues are `priced` and not `stakeable`: the Eredivisie and the "
-        "Primeira Liga are served in full and can never produce a bet. That is "
-        "a measured result, not a gap in coverage."
+        "Five competitions are `priced` and not `stakeable`: the Eredivisie, the "
+        "Primeira Liga, the Champions League, the Europa League and the DFB-Pokal. "
+        "They are served in full, and a pick there is Experimental and never has "
+        "a stake."
     ),
 )
 async def list_competitions(db: SessionDep):
@@ -212,7 +213,7 @@ async def list_competitions(db: SessionDep):
             short_name=row.short_name,
             icon_url=row.icon_url,
             free_tier=row.competition_id in free,
-            priced=row.competition_id in PRICED_LEAGUES,
+            priced=row.competition_id in PRICED_LEAGUES | EXPERIMENTAL_CUPS,
             stakeable=row.competition_id in stakeable,
         )
         for row in all_competitions(db)

@@ -63,7 +63,7 @@ into one constant is how the free tier silently gains a league:
 | set | n | what it means |
 |---|---|---|
 | all competitions | 15 | everything StatPitch serves |
-| priced | 8 | has a market — what we sync |
+| priced | 11 | has a market, three cups included |
 | stakeable | 6 | measured to earn, so a bet is possible |
 | free tier | 5 | a promise on the pricing page |
 
@@ -77,13 +77,19 @@ into one constant is how the free tier silently gains a league:
 | `TUR.SUPERLIG` | Super Lig | yes | yes | no |
 | `POR.PRIMEIRA` | Primeira Liga | yes | **no** | no |
 | `NED.EREDIVISIE` | Eredivisie | yes | **no** | no |
-| the seven cups | — | no | no | no |
+| `UEFA.UCL` | Champions League | yes | **no** | no |
+| `UEFA.UEL` | Europa League | yes | **no** | no |
+| `GER.DFB_POKAL` | DFB-Pokal | yes | **no** | no |
+| the four other cups | — | no | no | no |
 
 The Eredivisie and Primeira Liga are served in full — fixtures, predictions,
 prices — and can never produce a bet. That is a **measurement, not a gap**: the
 Eredivisie's own CLV estimate is negative (−0.22%, t=−0.82) and the Primeira
 Liga's is positive but unresolvable at n=974 (+0.27%, t=+1.07). The second may
 return on a later re-measurement, so neither is hard-coded as permanent.
+
+The three priced cups have no past closing odds to test the rule on. Their picks
+are Experimental, never have a stake, and our own model never picks there.
 
 Note the ID prefixes: `POR`/`NED`/`TUR` are Club Elo ISO-3 country codes, not
 the ISO-2 codes you might expect. Treat the whole string as opaque and match it
