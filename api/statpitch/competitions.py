@@ -10,7 +10,7 @@ what every query filters on, so pointing foreign keys at it normalises the data
 without renaming a column or rewriting a single filter.
 
 Twelve rows, seeded from `leagues.py` and never grown by user input — a
-competition arriving from StatPitch that is not one of the twelve is a change we
+competition arriving from StatPitch that is not one of the sixteen is a change we
 would want to notice, not absorb silently.
 """
 
@@ -49,7 +49,7 @@ class StatPitchCompetition(SQLModel, table=True):
 
 
 def seed(db: Session) -> int:
-    """Ensure all twelve competitions exist. Returns how many were added.
+    """Ensure all sixteen competitions exist. Returns how many were added.
 
     Idempotent, and safe to call on every deploy: it fills gaps and leaves
     existing rows — including their icons — alone.

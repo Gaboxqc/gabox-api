@@ -79,7 +79,7 @@ class Settings(BaseSettings):
     statpitch_timeout_seconds: float = 60.0
 
     # Which competitions to sync: the eight leagues StatPitch prices, and the
-    # three cups it has matches and results for. Six of the leagues can produce
+    # four cups it has matches and results for. Six of the leagues can produce
     # a bet — the Eredivisie and Primeira Liga are served in full and permanently
     # outside the staking scope, which is a measurement rather than a gap. The
     # cups never get a stake of ours (`pricing.apply_pricing`).
@@ -97,6 +97,7 @@ class Settings(BaseSettings):
         "TUR.SUPERLIG",
         "UEFA.UCL",
         "UEFA.UEL",
+        "UEFA.UECL",
         "GER.DFB_POKAL",
     ]
 

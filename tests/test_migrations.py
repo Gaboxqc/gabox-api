@@ -118,3 +118,42 @@ def test_chain_rolls_all_the_way_back(tmp_path, monkeypatch):
     command.downgrade(config, "base")
 
     assert _tables(db_file) == set()
+
+
+def test_the_conference_league_joins_an_existing_registry(tmp_path, monkeypatch):
+    """Production has the other fifteen. A database built from nothing already has
+    all sixteen, so the row is taken out first."""
+    url = f"sqlite:///{tmp_path / 'registry.db'}"
+    monkeypatch.setenv("DATABASE_URL", url)
+    config = _alembic_config(url)
+    row = "FROM statpitch_competition WHERE competition_id = 'UEFA.UECL'"
+
+    def run(sql: str) -> list[tuple]:
+        with sqlite3.connect(tmp_path / "registry.db") as conn:
+            return conn.execute(sql).fetchall()
+
+    command.upgrade(config, "7c3e9a15d2f8")
+    run(f"DELETE {row}")
+    others = run("SELECT * FROM statpitch_competition ORDER BY competition_id")
+    assert len(others) == 15
+
+    command.upgrade(config, "2b6d9f41c8a3")
+    assert run(f"SELECT name, short_name, espn_slug {row}") == [
+        ("UEFA Conference League", "Conference League", "uefa.europa.conf")
+    ]
+    command.downgrade(config, "7c3e9a15d2f8")
+    assert run("SELECT * FROM statpitch_competition ORDER BY competition_id") == others
+
+    # In use, the row stays: deleting it would orphan the match.
+    command.upgrade(config, "2b6d9f41c8a3")
+    columns = {r[1]: r[2] for r in run("PRAGMA table_info(statpitch_match_of_the_day)") if r[3]}
+    values = {
+        name: "1" if "INT" in kind or "FLOAT" in kind else "'x'" for name, kind in columns.items()
+    }
+    values["competition_id"] = "'UEFA.UECL'"
+    run(
+        f"INSERT INTO statpitch_match_of_the_day ({', '.join(values)}) "
+        f"VALUES ({', '.join(values.values())})"
+    )
+    command.downgrade(config, "7c3e9a15d2f8")
+    assert len(run(f"SELECT 1 {row}")) == 1

@@ -477,4 +477,4 @@ class TestTheDryRunWritesNothing:
 
         asyncio.run(script._backfill_competitions(script.Report(), refresh=False, dry_run=False))
 
-        assert self._competitions(engine) == 15
+        assert self._competitions(engine) == 16

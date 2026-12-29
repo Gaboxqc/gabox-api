@@ -6,7 +6,7 @@ across a dozen route handlers. Everything that gates on a tier reads from here.
 Three kinds of gate, because the pricing page sells three kinds of thing:
 
 - **A quota** — free accounts get three predictions a day.
-- **A scope** — free accounts see five leagues, paid ones all fifteen.
+- **A scope** — free accounts see five leagues, paid ones all sixteen.
 - **Features** — market breakdown, edge indicators, confidence, the ledger, API
   access.
 

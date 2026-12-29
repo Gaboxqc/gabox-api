@@ -14,9 +14,9 @@ from api.statpitch.leagues import ALL_COMPETITIONS, FREE_TIER_LEAGUES
 # ── Seeding ──────────────────────────────────────────────────────────────────
 
 
-def test_all_twelve_are_seeded(engine):
+def test_all_sixteen_are_seeded(engine):
     with Session(engine) as db:
-        assert seed(db) == 15
+        assert seed(db) == 16
         assert {row.competition_id for row in all_competitions(db)} == ALL_COMPETITIONS
 
 
@@ -25,7 +25,7 @@ def test_seeding_twice_adds_nothing(engine):
     with Session(engine) as db:
         seed(db)
         assert seed(db) == 0
-        assert len(all_competitions(db)) == 15
+        assert len(all_competitions(db)) == 16
 
 
 def test_seeding_leaves_an_existing_icon_alone(engine):
@@ -71,7 +71,7 @@ def test_the_endpoint_lists_every_competition(client, engine):
         seed(db)
 
     body = client.get("/statpitch/competitions").json()
-    assert len(body) == 15
+    assert len(body) == 16
     assert {row["competition_id"] for row in body} == ALL_COMPETITIONS
 
 
@@ -85,7 +85,7 @@ def test_the_endpoint_is_ungated(client, engine):
 
 
 def test_the_endpoint_says_which_are_free(client, engine):
-    """So the seven cups can be shown as an upgrade rather than discovered by
+    """So the eight cups can be shown as an upgrade rather than discovered by
     getting an empty list back."""
     with Session(engine) as db:
         seed(db)
@@ -95,8 +95,8 @@ def test_the_endpoint_says_which_are_free(client, engine):
 
     assert free == FREE_TIER_LEAGUES
     assert len(free) == 5
-    # Ten of fifteen are an upgrade, not an empty list.
-    assert len(body) - len(free) == 10
+    # Eleven of sixteen are an upgrade, not an empty list.
+    assert len(body) - len(free) == 11
 
 
 def test_an_unseeded_registry_returns_an_empty_list(client):
@@ -269,6 +269,7 @@ class TestTheThreeFlags:
         [
             ("UEFA.UCL", True),
             ("UEFA.UEL", True),
+            ("UEFA.UECL", True),
             ("GER.DFB_POKAL", True),
             ("ENG.FA_CUP", False),
             ("ESP.COPA_DEL_REY", False),
@@ -276,7 +277,7 @@ class TestTheThreeFlags:
             ("FRA.COUPE_DE_FRANCE", False),
         ],
     )
-    def test_three_cups_are_priced_and_no_cup_is_stakeable_or_free(
+    def test_four_cups_are_priced_and_no_cup_is_stakeable_or_free(
         self, client, engine, cup, priced
     ):
         with Session(engine) as db:
@@ -330,8 +331,8 @@ class TestTheThreeFlags:
 
         rows = client.get("/statpitch/competitions").json()
 
-        assert len(rows) == 15
-        assert sum(1 for r in rows if r["priced"]) == 11
+        assert len(rows) == 16
+        assert sum(1 for r in rows if r["priced"]) == 12
         assert sum(1 for r in rows if r["stakeable"]) == 6
         assert sum(1 for r in rows if r["free_tier"]) == 5
 

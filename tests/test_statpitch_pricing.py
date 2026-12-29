@@ -132,7 +132,7 @@ class TestReadings:
         assert is_high_confidence(fixture)
 
 
-@pytest.mark.parametrize("competition_id", ["UEFA.UCL", "UEFA.UEL", "GER.DFB_POKAL"])
+@pytest.mark.parametrize("competition_id", ["UEFA.UCL", "UEFA.UEL", "UEFA.UECL", "GER.DFB_POKAL"])
 def test_a_cup_shows_prices_but_never_a_stake_or_a_pick(make_fixture, competition_id):
     """The same generous price earns a pick in a league, where it was measured."""
     prices = {"odds_home": 2.2, "odds_draw": 3.4, "odds_away": 3.6}

@@ -62,8 +62,8 @@ into one constant is how the free tier silently gains a league:
 
 | set | n | what it means |
 |---|---|---|
-| all competitions | 15 | everything StatPitch serves |
-| priced | 11 | has a market, three cups included |
+| all competitions | 16 | everything StatPitch serves |
+| priced | 12 | has a market, four cups included |
 | stakeable | 6 | measured to earn, so a bet is possible |
 | free tier | 5 | a promise on the pricing page |
 
@@ -359,7 +359,7 @@ All under `/statpitch`. `GET` is public; the sync needs `X-API-KEY`.
 
 ### `GET /competitions`
 
-Fifteen rows, ungated. Three independent booleans, because they answer three
+Sixteen rows, ungated. Three independent booleans, because they answer three
 different questions:
 
 | flag | true when |
