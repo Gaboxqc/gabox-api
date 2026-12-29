@@ -180,7 +180,7 @@ Each of the three resources above carries per-language content:
 |---|---|---|
 | `POST` | `/statpitch/sync` | 🔒 The full daily pass. Idempotent |
 | `GET` | `/statpitch/fixtures` | The three-day window. Filter by `day`, `competition_id`, `value_bets_only` |
-| `GET` | `/statpitch/competitions` | All fifteen, with names and icons. Ungated |
+| `GET` | `/statpitch/competitions` | All sixteen, with names and icons. Ungated |
 | `GET` | `/statpitch/fixtures/window` | The three local dates currently cached |
 | `GET` | `/statpitch/fixtures/yesterday` \| `/today` \| `/tomorrow` | |
 | `GET` | `/statpitch/fixtures/today/best` | Match of the Day — picked once by the day's first sync |
@@ -330,7 +330,7 @@ What a caller sees is decided in one place, [api/statpitch/tiers.py](api/statpit
 
 | | Free | Pro | Elite |
 |---|---|---|---|
-| Competitions | 5 free-tier leagues | all 15 | all 15 |
+| Competitions | 5 free-tier leagues | all 16 | all 16 |
 | 1X2 probabilities + Match of the Day | ✅ | ✅ | ✅ |
 | Market breakdown, edge & Kelly, confidence | — | ✅ | ✅ |
 | Settled ledger & ROI | — | ✅ | ✅ |
@@ -437,8 +437,8 @@ is that table, and the four now hold a real foreign key.
 - **Keyed on the natural key.** `competition_id` is already stable, already
   unique and already what every filter matches on, so the keys point straight at
   it — normalised without renaming a column or rewriting a query.
-- `GET /statpitch/competitions` returns all fifteen with `name`, `short_name` and
-  `icon_url`, plus `free_tier` so the seven cups can be shown as an upgrade
+- `GET /statpitch/competitions` returns all sixteen with `name`, `short_name` and
+  `icon_url`, plus `free_tier` so the eight cups can be shown as an upgrade
   rather than discovered by getting an empty list back. Ungated: which
   competitions exist is navigation, not product.
 - **Icons come from the same backfill as the crests**, under

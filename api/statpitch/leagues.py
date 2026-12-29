@@ -1,6 +1,6 @@
 """StatPitch competitions, and how each maps onto ESPN.
 
-Fifteen competitions. There is one external mapping left: prices come from
+Sixteen competitions. There is one external mapping left: prices come from
 StatPitch keyed by `fixture_id`, so nothing has to be looked up for them — but
 final scores and club crests both come from ESPN, and both are addressed by the
 same league slug. One mapping, two consumers.
@@ -12,9 +12,9 @@ same five leagues, and this file held a single constant with a comment claiming
 they were one idea. They are not, and collapsing them again is how the free tier
 silently gains a league nobody decided to give away:
 
-    ALL_COMPETITIONS   15   everything StatPitch serves
+    ALL_COMPETITIONS   16   everything StatPitch serves
     PRICED_LEAGUES      8   `odds_coverage: true` — has a market
-    EXPERIMENTAL_CUPS   3   has a market, but only ever an Experimental pick
+    EXPERIMENTAL_CUPS   4   has a market, but only ever an Experimental pick
     STAKEABLE_LEAGUES   6   measured to earn, so a bet is possible
     FREE_TIER_LEAGUES   5   a promise on the pricing page
 
@@ -41,7 +41,9 @@ PRICED_LEAGUES: frozenset[str] = frozenset(
 # They are `priced` to a client. They are kept out of `PRICED_LEAGUES` because
 # that set also lets our own model stake (`pricing.apply_pricing`), and a cup
 # must never have a stake.
-EXPERIMENTAL_CUPS: frozenset[str] = frozenset({"UEFA.UCL", "UEFA.UEL", "GER.DFB_POKAL"})
+EXPERIMENTAL_CUPS: frozenset[str] = frozenset(
+    {"UEFA.UCL", "UEFA.UEL", "UEFA.UECL", "GER.DFB_POKAL"}
+)
 
 # Where the selection rule has been *measured* to earn. A priced league is not
 # automatically a bettable one: the Eredivisie's own CLV estimate is negative
@@ -90,7 +92,7 @@ FREE_TIER_LEAGUES: frozenset[str] = frozenset(
 # ESPN publishes a team list per league at
 # `site.api.espn.com/apis/site/v2/sports/soccer/{slug}/teams`, which carries a
 # transparent PNG for every club plus its short name and abbreviation. It needs
-# no key, and coverage of the five leagues and both UEFA competitions is total —
+# no key, and coverage of the five leagues and the first two UEFA cups is total —
 # 168 clubs, none missing a badge. The cups have gaps, all of them amateur and
 # lower-division sides in the early rounds, which no free source covers either.
 #
@@ -119,6 +121,7 @@ ESPN_LEAGUE_SLUGS: dict[str, str] = {
     "FRA.COUPE_DE_FRANCE": "fra.coupe_de_france",
     "UEFA.UCL": "uefa.champions",
     "UEFA.UEL": "uefa.europa",
+    "UEFA.UECL": "uefa.europa.conf",
 }
 
 ALL_COMPETITIONS: frozenset[str] = frozenset(
@@ -138,6 +141,7 @@ ALL_COMPETITIONS: frozenset[str] = frozenset(
         "FRA.COUPE_DE_FRANCE",
         "UEFA.UCL",
         "UEFA.UEL",
+        "UEFA.UECL",
     }
 )
 
@@ -174,4 +178,5 @@ COMPETITION_NAMES: dict[str, tuple[str, str]] = {
     "FRA.COUPE_DE_FRANCE": ("Coupe de France", "Coupe de France"),
     "UEFA.UCL": ("UEFA Champions League", "Champions League"),
     "UEFA.UEL": ("UEFA Europa League", "Europa League"),
+    "UEFA.UECL": ("UEFA Conference League", "Conference League"),
 }

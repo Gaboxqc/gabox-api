@@ -126,7 +126,7 @@ def test_the_four_league_sets_stay_properly_nested():
 def test_paid_tiers_see_every_competition():
     assert visible_competitions("pro") == ALL_COMPETITIONS
     assert visible_competitions("elite") == ALL_COMPETITIONS
-    assert len(ALL_COMPETITIONS) == 15
+    assert len(ALL_COMPETITIONS) == 16
 
 
 @pytest.mark.parametrize(
@@ -379,13 +379,13 @@ def test_the_sync_scope_may_exceed_the_free_scope():
 
     It used to require the sync scope to sit inside the free scope, because the
     two were the same set. They are not: the sync pulls all eight priced
-    leagues and three cups, and free sees five of them. Syncing a league is a
+    leagues and four cups, and free sees five of them. Syncing a league is a
     cost decision, showing it for nothing is a pricing one, and this asserts they
     are allowed to disagree.
     """
     synced = set(settings.statpitch_competitions)
 
-    assert synced == PRICED_LEAGUES | {"UEFA.UCL", "UEFA.UEL", "GER.DFB_POKAL"}
+    assert synced == PRICED_LEAGUES | {"UEFA.UCL", "UEFA.UEL", "UEFA.UECL", "GER.DFB_POKAL"}
     assert synced > set(FREE_TIER_LEAGUES)
 
 

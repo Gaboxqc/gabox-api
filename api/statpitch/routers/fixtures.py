@@ -194,15 +194,15 @@ async def sync(db: SessionDep):
         "league never has picks — an empty slate returns the same reason code "
         "whether a competition is outside the rule's scope or simply had a "
         "quiet day.\n\n"
-        "Five competitions are `priced` and not `stakeable`: the Eredivisie, the "
-        "Primeira Liga, the Champions League, the Europa League and the DFB-Pokal. "
-        "They are served in full, and a pick there is Experimental and never has "
-        "a stake."
+        "Six competitions are `priced` and not `stakeable`: the Eredivisie, the "
+        "Primeira Liga, the Champions League, the Europa League, the Conference "
+        "League and the DFB-Pokal. They are served in full, and a pick there is "
+        "Experimental and never has a stake."
     ),
 )
 async def list_competitions(db: SessionDep):
     # Resolved once for the whole list rather than per row: it is one query,
-    # and asking it fifteen times would be fifteen.
+    # and asking it sixteen times would be sixteen.
     stakeable = stakeable_competitions(db)
     free = visible_competitions("free")
 
