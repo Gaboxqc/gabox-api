@@ -4,7 +4,7 @@ Three shapes, and the split is not purely by tier — the free tier has two of
 them, because its predictions are rationed:
 
     teaser  ->  identity, teams, crests, kickoff, result. No prediction.
-    free    ->  the teaser plus the model's 1X2 probabilities
+    free    ->  the teaser plus the model's 1X2 probabilities and, in words, why
     full    ->  all of that, plus every market, price, edge and explanation
 
 A free account sees teasers until it spends one of its three daily unlocks; see
@@ -92,6 +92,11 @@ class FixtureFreeRead(FixtureTeaserRead):
     home_win_prob: float
     draw_prob: float
     away_win_prob: float
+
+    # Repeats the three chances above, so it belongs to whoever sees those and
+    # never to the teaser. Null when StatPitch has none.
+    explanation_text: str | None
+    explanation_source: str | None
 
 
 class FixtureFullRead(FixtureFreeRead):

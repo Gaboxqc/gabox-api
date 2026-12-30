@@ -156,7 +156,7 @@ another timezone would otherwise ask for a day the cache does not hold.
 
 ## 3. Reading a fixture
 
-A fixture object has 81 fields, in seven groups.
+A fixture object has 83 fields, in seven groups.
 
 | Group | Fields | Notes |
 |---|---|---|
@@ -164,7 +164,7 @@ A fixture object has 81 fields, in seven groups.
 | Scheduling | `match_date`, `source_date`, `kickoff`, `commence_time`, `date_confirmed` | |
 | Teams | `home_team`, `away_team`, `neutral_venue`, `home_crest_url`, `away_crest_url` | |
 | Provenance | `prediction_source`, `model_version`, `fully_rated`, `synced_at`, `odds_coverage` | `model_version` is always present; `prediction_source` can be null |
-| Prediction | `home_xg`, `away_xg`, `*_elo`, `*_elo_source`, `home_win_prob`, `draw_prob`, `away_win_prob`, `over_1_5`, `over_2_5`, `over_3_5`, `btts_yes`, `btts_no`, `correct_scores`, `explanation` | eight probabilities — **there are no `under_*` probabilities**, see below |
+| Prediction | `home_xg`, `away_xg`, `*_elo`, `*_elo_source`, `home_win_prob`, `draw_prob`, `away_win_prob`, `over_1_5`, `over_2_5`, `over_3_5`, `btts_yes`, `btts_no`, `correct_scores`, `explanation`, `explanation_text`, `explanation_source` | eight probabilities — **there are no `under_*` probabilities**, see below |
 | Pricing | `odds_*`, `ev_*`, `kelly_*` across 11 markets | all null when unpriced; individually null per unquoted market |
 | Picks and result | `best_bet`, `best_bet_odds`, `best_bet_prob`, `best_overall_bet`, `best_overall_odds`, `best_overall_prob`, `best_overall_ev`, `best_overall_kelly`, `home_score`, `away_score`, `actual_result` | the two pick groups are **not** symmetric |
 
@@ -244,6 +244,14 @@ are four distinct "no bet" states, and they mean different things:
 Scores are goals after 90 minutes, like every price and prediction. ESPN's score of a
 cup match includes extra time, so `scores_service` rebuilds it from the goals, and
 leaves the match unsettled when they don't add up.
+
+### `explanation_text` is the prose
+
+Two or three sentences on why the model prefers an outcome, or null. Plain text:
+render it as text, never as HTML. `explanation_source` is `llm` for a text by the AI
+model, which the page has to say, and `template` for the fixed sentences used when
+there is none. The text repeats the three 1X2 chances, so it comes with them: a locked
+fixture doesn't have the key.
 
 ### `explanation` is a feature attribution, not prose
 
