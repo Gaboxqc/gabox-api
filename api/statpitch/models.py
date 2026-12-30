@@ -127,6 +127,10 @@ class SPFixture(BaseModel):
     prediction_source: str | None = None
     prediction_model_version: str | None = None
     explanation: dict[str, Any] | None = None
+    # Two or three sentences on why the model prefers an outcome, and who wrote
+    # them: `llm` or `template`.
+    explanation_text: str | None = None
+    explanation_source: str | None = None
 
     @field_validator("kickoff_utc")
     @classmethod
@@ -654,6 +658,10 @@ class StatPitchFixture(SQLModel, table=True):
         default=None, sa_column=Column(JSON, nullable=True)
     )
     explanation: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON, nullable=True))
+    # The written explanation. It repeats the three chances above, so whoever may
+    # not see those must not get this either.
+    explanation_text: str | None = Field(default=None)
+    explanation_source: str | None = Field(default=None)
 
     # ── Odds ──────────────────────────────────────────────────────────────────
     odds_home: float | None = Field(default=None)

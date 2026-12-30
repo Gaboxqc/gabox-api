@@ -217,6 +217,42 @@ def test_an_anonymous_visitor_sees_no_prediction(client, make_fixture, seed_fixt
     assert "home_crest_url" in body
 
 
+def test_the_written_explanation_comes_only_with_the_prediction(
+    client, signup, make_fixture, seed_fixtures
+):
+    """It repeats the three chances, so a locked fixture must not carry it anywhere."""
+    text = "The model makes Arsenal the favourite: 62% to win."
+    shown = {"explanation_text": text, "explanation_source": "llm"}
+    fixture, other = seed_fixtures(make_fixture(**shown), make_fixture(**shown))
+
+    # Match of the Day is open to everybody, chances included, so its text is too.
+    best = client.get("/statpitch/fixtures/today/best").json()
+    assert best["explanation_text"] == text and "home_win_prob" in best
+
+    # A visitor, then a free account that hasn't opened anything.
+    for sign_in in (lambda: None, signup):
+        sign_in()
+        listed = client.get("/statpitch/fixtures/today")
+        assert "explanation_source" not in listed.text and text not in listed.text
+    client.cookies.clear()
+    assert text not in client.get(f"/statpitch/fixtures/{fixture.id}").text
+
+
+def test_an_unlock_reveals_the_written_explanation(client, signup, make_fixture, seed_fixtures):
+    shown = {"explanation_text": "Why.", "explanation_source": "template"}
+    first, second = seed_fixtures(make_fixture(**shown), make_fixture(**shown))
+    signup()
+
+    body = client.get(f"/statpitch/fixtures/{first.id}").json()
+    assert (body["explanation_text"], body["explanation_source"]) == ("Why.", "template")
+    # The attribution behind it is still part of the paid shape.
+    assert "explanation" not in body
+
+    rows = {row["id"]: row for row in client.get("/statpitch/fixtures/today").json()}
+    assert "explanation_text" in rows[first.id]
+    assert "explanation_text" not in rows[second.id]
+
+
 def test_listing_never_spends_an_unlock(client, signup, make_fixture, seed_fixtures):
     """Browsing what is on today is not the thing being sold."""
     seed_fixtures(make_fixture(), make_fixture(), make_fixture())

@@ -154,6 +154,8 @@ def _to_row(
         btts_no=round(1 - prediction.btts, 6),
         correct_scores=[score.model_dump() for score in prediction.correct_scores] or None,
         explanation=fixture.explanation,
+        explanation_text=fixture.explanation_text,
+        explanation_source=fixture.explanation_source,
     )
     return row, fixture.home_team, fixture.away_team
 
@@ -248,6 +250,9 @@ _REFRESHABLE = (
     "btts_no",
     "correct_scores",
     "explanation",
+    # Refreshed together with the chances it repeats, also when it is gone.
+    "explanation_text",
+    "explanation_source",
     "odds_home",
     "odds_draw",
     "odds_away",

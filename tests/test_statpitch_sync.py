@@ -532,3 +532,32 @@ def test_a_cup_match_is_stored_with_the_kickoff_from_its_own_list(statpitch, syn
     )
     assert rows["UEFA.UCL"].match_date == SATURDAY
     assert rows["ENG.PL"].commence_time is None
+
+
+# ── The written explanation ──────────────────────────────────────────────────
+
+
+TEXT = "Hull City are the favourites with a 50% chance to win. Playing at home favours Hull City."
+
+
+def test_the_text_travels_with_the_chances_it_repeats(statpitch, sync_on, client, auth):
+    match = _fixture("Hull City", "Liverpool", SATURDAY, 0.5)
+    statpitch.fixtures = [match | {"explanation_text": TEXT, "explanation_source": "llm"}]
+    sync_on(SATURDAY)
+
+    (row,) = client.get("/statpitch/fixtures/today", headers=auth).json()
+    assert (row["explanation_text"], row["explanation_source"]) == (TEXT, "llm")
+    assert row["home_win_prob"] == 0.5
+
+
+def test_a_text_that_statpitch_withdraws_is_gone(statpitch, sync_on, client, auth):
+    """The chances changed and there is no new text: the old one is false now."""
+    match = _fixture("Hull City", "Liverpool", SATURDAY, 0.5)
+    statpitch.fixtures = [match | {"explanation_text": TEXT, "explanation_source": "llm"}]
+    sync_on(SATURDAY)
+    statpitch.fixtures = [_fixture("Hull City", "Liverpool", SATURDAY, 0.4)]
+    sync_on(SATURDAY)
+
+    (row,) = client.get("/statpitch/fixtures/today", headers=auth).json()
+    assert row["home_win_prob"] == 0.4
+    assert row["explanation_text"] is None and row["explanation_source"] is None

@@ -348,8 +348,8 @@ There are three fixture shapes, because free predictions are rationed:
 | | teaser | free | full |
 |---|---|---|---|
 | Teams, crests, kickoff, result | ✅ | ✅ | ✅ |
-| 1X2 probabilities | — | ✅ | ✅ |
-| Markets, prices, edge, explanation | — | — | ✅ |
+| 1X2 probabilities, written explanation | — | ✅ | ✅ |
+| Markets, prices, edge, feature attribution | — | — | ✅ |
 
 - **Opening a fixture is what spends an unlock**, not listing them. Browsing what
   is on today is not the thing being sold.
