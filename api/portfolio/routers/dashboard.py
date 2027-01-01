@@ -46,7 +46,7 @@ async def list_demo_status(db: SessionDep):
     response_model=list[DemoCheckRead],
     summary="Ping every live demo now and store the result",
     description=(
-        "Called by an external cron every 10 minutes, with the X-API-KEY header. "
+        "Called by an external cron every hour, with the X-API-KEY header. "
         "Each demo gets up to 30 seconds. Checks older than 7 days are deleted."
     ),
 )
