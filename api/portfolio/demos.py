@@ -1,9 +1,10 @@
 """Check that every project's live demo answers, and keep a short history.
 
-An external cron (cron-job.org) calls the check endpoint every 10 minutes; this
-API runs on a serverless host, so it cannot schedule anything itself. A side
-effect worth knowing: a free Render service sleeps after ~15 idle minutes, so a
-10-minute check also keeps it awake.
+An external cron (cron-job.org) calls the check endpoint every hour; this API
+runs on a serverless host, so it cannot schedule anything itself. An hourly
+check does not keep a free Render service awake (it sleeps after ~15 idle
+minutes), so a slow first answer is expected there and is not counted as down
+unless it passes the timeout.
 """
 
 import asyncio
@@ -23,10 +24,10 @@ logger = logging.getLogger(__name__)
 # than this is down as far as a visitor is concerned.
 TIMEOUT_SECONDS = 30.0
 
-# Enough for a week of 10-minute checks; older rows are deleted on every run.
+# A week of hourly checks; older rows are deleted on every run.
 KEEP_FOR = timedelta(days=7)
 
-# The dashboard draws the last day.
+# The dashboard draws the last day (up to 24 hourly checks).
 HISTORY_WINDOW = timedelta(hours=24)
 
 

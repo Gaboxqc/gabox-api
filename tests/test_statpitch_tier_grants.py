@@ -105,7 +105,10 @@ def test_an_expiry_already_past_is_refused(client, auth, account_id):
 def test_an_offset_aware_expiry_is_folded_to_utc(client, auth, account_id, engine):
     """A JSON body may carry an offset. Storing it as-is would blow up the first
     time it was compared against a naive column."""
-    until = "2027-01-01T00:00:00-06:00"
+    # Always in the future: a fixed date here turned into a refused past expiry
+    # on 2027-01-01.
+    day = (datetime.now(UTC) + timedelta(days=30)).date()
+    until = f"{day.isoformat()}T00:00:00-06:00"
     client.patch(
         f"/statpitch/admin/accounts/{account_id}/tier",
         json={"tier": "pro", "reason": "offset test", "expires_at": until},
